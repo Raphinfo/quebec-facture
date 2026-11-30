@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Brand from "@/components/Brand";
+import LanguageToggle from "@/components/LanguageToggle";
 import { pick } from "@/lib/i18n";
 import { getServerLang } from "@/lib/i18n-server";
 
@@ -106,6 +107,7 @@ export default async function Home() {
           <Link className="button primary small-button" href="/register">
             {pick(lang, "Commencer →", "Get started →")}
           </Link>
+          <LanguageToggle />
         </nav>
       </header>
 

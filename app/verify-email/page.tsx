@@ -2,6 +2,8 @@
 import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import Brand from "@/components/Brand";
+import LanguageToggle from "@/components/LanguageToggle";
 import { useLanguage } from "@/components/LanguageProvider";
 import { pick } from "@/lib/i18n";
 
@@ -35,7 +37,11 @@ function Verify() {
   }
   return (
     <section className="public-document">
-      <span className="eyebrow">{pick(lang, "VOTRE COMPTE", "YOUR ACCOUNT")}</span>
+      <div className="page-topbar">
+        <Brand />
+        <LanguageToggle />
+      </div>
+      <span className="eyebrow" style={{ marginTop: 24 }}>{pick(lang, "VOTRE COMPTE", "YOUR ACCOUNT")}</span>
       <h1>
         {pick(
           lang,

@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import Brand from "@/components/Brand";
 import ContactForm from "@/components/ContactForm";
+import LanguageToggle from "@/components/LanguageToggle";
 import Link from "next/link";
 import { pick } from "@/lib/i18n";
 import { getServerLang } from "@/lib/i18n-server";
@@ -11,7 +12,10 @@ export default async function Page() {
   const privacyEmail = process.env.PRIVACY_EMAIL || email;
   return (
     <section className="public-document">
-      <Brand />
+      <div className="page-topbar">
+        <Brand />
+        <LanguageToggle />
+      </div>
       <span className="eyebrow" style={{ marginTop: 40 }}>
         {pick(lang, "PARLONS DE VOTRE ESPACE", "LET’S TALK ABOUT YOUR ACCOUNT")}
       </span>

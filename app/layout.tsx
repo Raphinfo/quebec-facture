@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 
 import Footer from "@/components/Footer";
-import LanguageToggle from "@/components/LanguageToggle";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { intlLocale, pick } from "@/lib/i18n";
 import { getServerLang } from "@/lib/i18n-server";
@@ -116,23 +115,18 @@ export default async function RootLayout({
             {pick(lang, "Aller au contenu", "Skip to content")}
           </a>
           <div className="demo-banner" role="note">
-            <div className="demo-banner-inner">
-              <span>
-                <strong>
-                  {pick(
-                    lang,
-                    "Mode portfolio & démonstration",
-                    "Portfolio & Demo Mode",
-                  )}
-                </strong>{" "}
-                {pick(
-                  lang,
-                  "— Projet étudiant non commercialisé · Paiements Stripe en mode test uniquement (aucune carte réelle débitée).",
-                  "— Non-commercial student project · Stripe test-mode payments only (no real card charged).",
-                )}
-              </span>
-              <LanguageToggle />
-            </div>
+            <strong>
+              {pick(
+                lang,
+                "Mode portfolio & démonstration",
+                "Portfolio & Demo Mode",
+              )}
+            </strong>{" "}
+            {pick(
+              lang,
+              "— Projet étudiant non commercialisé · Paiements Stripe en mode test uniquement (aucune carte réelle débitée).",
+              "— Non-commercial student project · Stripe test-mode payments only (no real card charged).",
+            )}
           </div>
           <main id="main-content" className="flex-grow">
             {children}

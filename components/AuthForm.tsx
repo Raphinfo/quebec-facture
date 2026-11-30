@@ -3,6 +3,7 @@ import { useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Brand from "./Brand";
+import LanguageToggle from "./LanguageToggle";
 import { useLanguage } from "./LanguageProvider";
 import { normalizeLang, pick } from "@/lib/i18n";
 
@@ -103,9 +104,12 @@ function Form({ mode }: { mode: Mode }) {
         </span>
       </aside>
       <section className="auth-panel">
-        <Link href="/" className="text-link">
-          {pick(lang, "← Retour à l’accueil", "← Back to home")}
-        </Link>
+        <div className="page-topbar">
+          <Link href="/" className="text-link">
+            {pick(lang, "← Retour à l’accueil", "← Back to home")}
+          </Link>
+          <LanguageToggle />
+        </div>
         <div className="auth-card">
           <span className="eyebrow">QUÉBEC FACTURE</span>
           <h2>{title}</h2>

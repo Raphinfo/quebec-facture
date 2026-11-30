@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Brand from "@/components/Brand";
+import LanguageToggle from "@/components/LanguageToggle";
 import { pick } from "@/lib/i18n";
 import { getServerLang } from "@/lib/i18n-server";
 
@@ -7,7 +8,10 @@ export default async function Page() {
   const lang = await getServerLang();
   return (
     <article className="public-document">
-      <Brand />
+      <div className="page-topbar">
+        <Brand />
+        <LanguageToggle />
+      </div>
       <h1>{pick(lang, "Conditions d’utilisation", "Terms of Service")}</h1>
       <p>
         {pick(

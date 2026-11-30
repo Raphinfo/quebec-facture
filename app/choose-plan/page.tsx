@@ -3,6 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Brand from "@/components/Brand";
+import LanguageToggle from "@/components/LanguageToggle";
 import { useLanguage } from "@/components/LanguageProvider";
 import { pick } from "@/lib/i18n";
 
@@ -39,7 +40,10 @@ export default function Page() {
   }
   return (
     <section className="plans-page">
-      <Brand />
+      <div className="page-topbar">
+        <Brand />
+        <LanguageToggle />
+      </div>
       <div className="section-heading">
         <span className="eyebrow">
           {pick(lang, "CHOISISSEZ VOTRE RYTHME", "CHOOSE YOUR PACE")}
