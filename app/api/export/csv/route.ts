@@ -3,6 +3,8 @@ import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { apiError } from "@/lib/http";
 import { InputError } from "@/lib/validation";
+import { pick } from "@/lib/i18n";
+import { getUserLang } from "@/lib/i18n-server";
 import { rateLimit } from "@/lib/rate-limit";
 
 function csvCell(value: unknown): string {
@@ -34,6 +36,7 @@ export async function GET(request: NextRequest) {
     }
 
     const sql = getDb();
+    const lang = await getUserLang(userId);
     let content = "";
     let filename = "";
 
@@ -43,21 +46,21 @@ export async function GET(request: NextRequest) {
         : await sql`SELECT number, COALESCE("clientSnapshot"->>'name',"clientName") AS "clientName", COALESCE("clientSnapshot"->>'company',"clientCompany") AS "clientCompany", status, COALESCE("amountSubtotal","sousTotal") AS subtotal, COALESCE("tpsAmount","totalTPS") AS tps, COALESCE("tvqAmount","totalTVQ") AS tvq, COALESCE("amountTotal","totalGlobal") AS total, "createdAt", "dueDate" FROM "Invoice" WHERE "userId"=${userId} ORDER BY "createdAt" DESC`;
 
       const statusLabels: Record<string, string> = {
-        PAID: "Payée",
-        PENDING: "En attente",
-        CANCELED: "Annulée",
+        PAID: pick(lang, "Payée", "Paid"),
+        PENDING: pick(lang, "En attente", "Pending"),
+        CANCELED: pick(lang, "Annulée", "Canceled"),
       };
       content = toCsv(
         [
-          "Numéro",
-          "Date d'émission",
-          "Échéance",
+          pick(lang, "Numéro", "Number"),
+          pick(lang, "Date d'émission", "Issue Date"),
+          pick(lang, "Échéance", "Due Date"),
           "Client",
-          "Entreprise cliente",
-          "Statut",
-          "Sous-total CAD",
-          "TPS CAD",
-          "TVQ CAD",
+          pick(lang, "Entreprise cliente", "Client Company"),
+          pick(lang, "Statut", "Status"),
+          pick(lang, "Sous-total CAD", "Subtotal CAD"),
+          pick(lang, "TPS CAD", "GST CAD"),
+          pick(lang, "TVQ CAD", "QST CAD"),
           "Total CAD",
         ],
         rows.map((r) => [
@@ -74,15 +77,20 @@ export async function GET(request: NextRequest) {
         ]),
       );
       filename = year
-        ? `quebec-facture-factures-${year}.csv`
-        : "quebec-facture-factures.csv";
+        ? `quebec-facture-${pick(lang, "factures", "invoices")}-${year}.csv`
+        : `quebec-facture-${pick(lang, "factures", "invoices")}.csv`;
     } else {
       const rows = year
         ? await sql`SELECT description, category, amount, "createdAt" FROM "Expense" WHERE "userId"=${userId} AND EXTRACT(YEAR FROM "createdAt")=${year} ORDER BY "createdAt" DESC`
         : await sql`SELECT description, category, amount, "createdAt" FROM "Expense" WHERE "userId"=${userId} ORDER BY "createdAt" DESC`;
 
       content = toCsv(
-        ["Date", "Catégorie", "Description", "Montant CAD"],
+        [
+          "Date",
+          pick(lang, "Catégorie", "Category"),
+          "Description",
+          pick(lang, "Montant CAD", "Amount CAD"),
+        ],
         rows.map((r) => [
           new Date(r.createdAt).toISOString().slice(0, 10),
           r.category,
@@ -91,8 +99,8 @@ export async function GET(request: NextRequest) {
         ]),
       );
       filename = year
-        ? `quebec-facture-depenses-${year}.csv`
-        : "quebec-facture-depenses.csv";
+        ? `quebec-facture-${pick(lang, "depenses", "expenses")}-${year}.csv`
+        : `quebec-facture-${pick(lang, "depenses", "expenses")}.csv`;
     }
 
     return new NextResponse(content, {

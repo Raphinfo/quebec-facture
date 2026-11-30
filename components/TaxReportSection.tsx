@@ -1,5 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
+import { useLanguage } from "./LanguageProvider";
+import { formatMoney, pick } from "@/lib/i18n";
 
 type InvoiceItem = {
   id: string;
@@ -20,17 +22,6 @@ type ExpenseItem = {
   createdAt: string;
 };
 
-const money = (v: number) =>
-  v.toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
-
-const QUARTERS = [
-  { id: "ALL", label: "Année complète" },
-  { id: "Q1", label: "T1 (Jan – Mar)" },
-  { id: "Q2", label: "T2 (Avr – Juin)" },
-  { id: "Q3", label: "T3 (Juil – Sep)" },
-  { id: "Q4", label: "T4 (Oct – Déc)" },
-];
-
 function inQuarter(dateStr: string, year: number, quarter: string): boolean {
   const d = new Date(dateStr);
   if (d.getFullYear() !== year) return false;
@@ -49,6 +40,17 @@ export default function TaxReportSection({
   invoices: InvoiceItem[];
   expenses: ExpenseItem[];
 }) {
+  const { lang } = useLanguage();
+  const money = (v: number) => formatMoney(v, lang, true);
+
+  const quarters = [
+    { id: "ALL", label: pick(lang, "Année complète", "Full year") },
+    { id: "Q1", label: pick(lang, "T1 (Jan – Mar)", "Q1 (Jan – Mar)") },
+    { id: "Q2", label: pick(lang, "T2 (Avr – Juin)", "Q2 (Apr – Jun)") },
+    { id: "Q3", label: pick(lang, "T3 (Juil – Sep)", "Q3 (Jul – Sep)") },
+    { id: "Q4", label: pick(lang, "T4 (Oct – Déc)", "Q4 (Oct – Dec)") },
+  ];
+
   const currentYear = new Date().getFullYear();
   const years = useMemo(() => {
     const set = new Set<number>([currentYear]);
@@ -119,28 +121,36 @@ export default function TaxReportSection({
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <span className="eyebrow">PRÉPARATION REVENU QUÉBEC & ARC</span>
-            <h2>Sommaire fiscal TPS / TVQ</h2>
+            <span className="eyebrow">
+              {pick(
+                lang,
+                "PRÉPARATION REVENU QUÉBEC & ARC",
+                "REVENU QUÉBEC & CRA PREPARATION",
+              )}
+            </span>
+            <h2>
+              {pick(lang, "Sommaire fiscal TPS / TVQ", "GST / QST Tax Summary")}
+            </h2>
           </div>
           <div className="table-actions">
             <a
               href={`/api/export/csv?type=invoices&year=${year}`}
               className="button secondary small-button"
             >
-              Factures {year} (CSV) ↓
+              {pick(lang, `Factures ${year} (CSV) ↓`, `Invoices ${year} (CSV) ↓`)}
             </a>
             <a
               href={`/api/export/csv?type=expenses&year=${year}`}
               className="button secondary small-button"
             >
-              Dépenses {year} (CSV) ↓
+              {pick(lang, `Dépenses ${year} (CSV) ↓`, `Expenses ${year} (CSV) ↓`)}
             </a>
           </div>
         </div>
 
         <div className="report-filters">
           <label>
-            Année
+            {pick(lang, "Année", "Year")}
             <select
               value={year}
               onChange={(e) => setYear(Number(e.target.value))}
@@ -153,12 +163,12 @@ export default function TaxReportSection({
             </select>
           </label>
           <label>
-            Période
+            {pick(lang, "Période", "Period")}
             <select
               value={quarter}
               onChange={(e) => setQuarter(e.target.value)}
             >
-              {QUARTERS.map((q) => (
+              {quarters.map((q) => (
                 <option key={q.id} value={q.id}>
                   {q.label}
                 </option>
@@ -171,58 +181,107 @@ export default function TaxReportSection({
               checked={paidOnly}
               onChange={(e) => setPaidOnly(e.target.checked)}
             />
-            Inclure uniquement les factures payées
+            {pick(
+              lang,
+              "Inclure uniquement les factures payées",
+              "Include paid invoices only",
+            )}
           </label>
         </div>
 
         <div className="metrics report-metrics">
           <article>
-            <span>Ventes avant taxes ({summary.count})</span>
+            <span>
+              {pick(lang, "Ventes avant taxes", "Pre-tax sales")} ({summary.count})
+            </span>
             <strong>{money(summary.salesSubtotal)}</strong>
-            <small>Total facturé taxes incluses : {money(summary.salesTotal)}</small>
+            <small>
+              {pick(
+                lang,
+                "Total facturé taxes incluses :",
+                "Total billed tax-included:",
+              )}{" "}
+              {money(summary.salesTotal)}
+            </small>
           </article>
           <article className="metric-pending">
-            <span>TPS perçue (5 %)</span>
+            <span>{pick(lang, "TPS perçue (5 %)", "GST collected (5%)")}</span>
             <strong>{money(summary.tpsCollected)}</strong>
-            <small>Taxe fédérale facturée sur la période</small>
+            <small>
+              {pick(
+                lang,
+                "Taxe fédérale facturée sur la période",
+                "Federal tax billed during period",
+              )}
+            </small>
           </article>
           <article className="metric-pending">
-            <span>TVQ perçue (9,975 %)</span>
+            <span>
+              {pick(lang, "TVQ perçue (9,975 %)", "QST collected (9.975%)")}
+            </span>
             <strong>{money(summary.tvqCollected)}</strong>
-            <small>Taxe du Québec facturée sur la période</small>
+            <small>
+              {pick(
+                lang,
+                "Taxe du Québec facturée sur la période",
+                "Quebec sales tax billed during period",
+              )}
+            </small>
           </article>
           <article className={summary.netEstimate >= 0 ? "metric-paid" : ""}>
-            <span>Revenu net estimé (avant impôts)</span>
+            <span>
+              {pick(
+                lang,
+                "Revenu net estimé (avant impôts)",
+                "Estimated net income (pre-tax)",
+              )}
+            </span>
             <strong>{money(summary.netEstimate)}</strong>
-            <small>Ventes HT moins {money(summary.expensesTotal)} de dépenses</small>
+            <small>
+              {lang === "en"
+                ? `Pre-tax sales minus ${money(summary.expensesTotal)} in expenses`
+                : `Ventes HT moins ${money(summary.expensesTotal)} de dépenses`}
+            </small>
           </article>
         </div>
 
         <p className="field-help">
-          Ce sommaire récapitule les montants enregistrés dans votre espace
-          pour faciliter votre comptabilité. Vérifiez vos crédits de taxe sur
-          les intrants (CTI/RTI) avec votre comptable avant de transmettre votre
-          déclaration à Revenu Québec.
+          {pick(
+            lang,
+            "Ce sommaire récapitule les montants enregistrés dans votre espace pour faciliter votre comptabilité. Vérifiez vos crédits de taxe sur les intrants (CTI/RTI) avec votre comptable avant de transmettre votre déclaration à Revenu Québec.",
+            "This summary compiles recorded workspace amounts to help with bookkeeping. Verify your input tax credits (ITC/ITR) with your accountant before filing with Revenu Québec or CRA.",
+          )}
         </p>
       </section>
 
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <span className="eyebrow">VENTILATION DES COÛTS</span>
-            <h2>Dépenses par catégorie ({summary.expensesCount})</h2>
+            <span className="eyebrow">
+              {pick(lang, "VENTILATION DES COÛTS", "COST BREAKDOWN")}
+            </span>
+            <h2>
+              {pick(lang, "Dépenses par catégorie", "Expenses by category")} (
+              {summary.expensesCount})
+            </h2>
           </div>
           <strong>{money(summary.expensesTotal)}</strong>
         </div>
         {!summary.categories.length ? (
-          <p className="muted">Aucune dépense enregistrée sur cette période.</p>
+          <p className="muted">
+            {pick(
+              lang,
+              "Aucune dépense enregistrée sur cette période.",
+              "No expenses recorded for this period.",
+            )}
+          </p>
         ) : (
           <div className="table-scroll">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Catégorie</th>
-                  <th>Part des dépenses</th>
+                  <th>{pick(lang, "Catégorie", "Category")}</th>
+                  <th>{pick(lang, "Part des dépenses", "Share of expenses")}</th>
                   <th>Total CAD</th>
                 </tr>
               </thead>
@@ -237,7 +296,7 @@ export default function TaxReportSection({
                       <td>
                         <strong>{cat}</strong>
                       </td>
-                      <td>{pct} %</td>
+                      <td>{lang === "en" ? `${pct}%` : `${pct} %`}</td>
                       <td>{money(amount)}</td>
                     </tr>
                   );

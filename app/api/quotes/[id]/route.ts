@@ -9,6 +9,7 @@ import {
   validUntilValue,
 } from "@/lib/validation";
 import { calculateDocument } from "@/lib/money";
+import { formatDate, formatMoney, normalizeLang, pick } from "@/lib/i18n";
 import { rateLimit } from "@/lib/rate-limit";
 import { generateDocumentPdf } from "@/lib/pdf";
 import { issuerSignatureHtml } from "@/lib/email-signature";
@@ -30,12 +31,6 @@ const esc = (v: unknown) =>
         "'": "&#039;",
       })[c]!,
   );
-
-const money = (v: unknown) =>
-  Number(v ?? 0).toLocaleString("fr-CA", {
-    style: "currency",
-    currency: "CAD",
-  });
 
 export async function POST(_: Request, { params }: Ctx) {
   try {
@@ -59,10 +54,16 @@ export async function POST(_: Request, { params }: Ctx) {
       );
     await rateLimit(`quote-email:${userId}`, 20, 3600);
     const [user] =
-      await sql`SELECT email,"emailVerifiedAt" FROM "User" WHERE id=${userId}`;
+      await sql`SELECT email,"emailVerifiedAt",locale FROM "User" WHERE id=${userId}`;
+    const lang = normalizeLang(user?.locale);
+    const money = (v: unknown) => formatMoney(v, lang, true);
     if (!user.emailVerifiedAt)
       throw new InputError(
-        "Vérifiez votre adresse courriel dans votre espace avant d’envoyer des documents.",
+        pick(
+          lang,
+          "Vérifiez votre adresse courriel dans votre espace avant d’envoyer des documents.",
+          "Verify your email address in your workspace before sending documents.",
+        ),
         403,
       );
     // Figer les données avant l’appel externe. Un échec réseau conserve SENDING pour permettre une reprise idempotente.
@@ -108,14 +109,15 @@ export async function POST(_: Request, { params }: Ctx) {
       .join("");
 
     const valid = q.validUntil
-      ? new Date(q.validUntil).toLocaleDateString("fr-CA", { timeZone: "UTC" })
-      : "Aucune";
+      ? formatDate(q.validUntil, lang, true)
+      : pick(lang, "Aucune", "None");
 
     const company = q.companyName || "Québec Facture";
     const pdfBytes = await generateDocumentPdf({
       kind: "Soumission",
+      locale: lang,
       number: q.quoteNumber,
-      date: new Date(q.createdAt).toLocaleDateString("fr-CA"),
+      date: formatDate(q.createdAt, lang),
       dueDate: q.validUntil ? valid : undefined,
       companyName: company,
       companyAddress: q.companyAddress || undefined,
@@ -141,7 +143,7 @@ export async function POST(_: Request, { params }: Ctx) {
         from: process.env.RESEND_FROM_EMAIL!,
         to: [q.clientEmail],
         replyTo: user.email,
-        subject: `Soumission ${q.quoteNumber} — ${company}`,
+        subject: `${pick(lang, "Soumission", "Quote")} ${q.quoteNumber} — ${company}`,
         attachments: [
           {
             filename: `${safeFilename}.pdf`,
@@ -151,16 +153,16 @@ export async function POST(_: Request, { params }: Ctx) {
         html: `
         <div style="font-family:Arial,sans-serif;max-width:700px;margin:auto;color:#222">
           <h2>${esc(company)}</h2>
-          <p>Bonjour ${esc(q.clientName)},</p>
-          <p>Voici votre soumission <strong>${esc(q.quoteNumber)}</strong>.</p>
-          <p>Valide jusqu’au : <strong>${valid}</strong></p>
+          <p>${pick(lang, "Bonjour", "Hello")} ${esc(q.clientName)},</p>
+          <p>${pick(lang, "Voici votre soumission", "Here is your quote")} <strong>${esc(q.quoteNumber)}</strong>.</p>
+          <p>${pick(lang, "Valide jusqu’au", "Valid until")} : <strong>${valid}</strong></p>
 
           <table style="width:100%;border-collapse:collapse;margin:24px 0">
             <thead>
               <tr>
                 <th style="padding:8px;text-align:left;border-bottom:2px solid #222">Description</th>
-                <th style="padding:8px;border-bottom:2px solid #222">Qté</th>
-                <th style="padding:8px;text-align:right;border-bottom:2px solid #222">Prix</th>
+                <th style="padding:8px;border-bottom:2px solid #222">${pick(lang, "Qté", "Qty")}</th>
+                <th style="padding:8px;text-align:right;border-bottom:2px solid #222">${pick(lang, "Prix", "Price")}</th>
                 <th style="padding:8px;text-align:right;border-bottom:2px solid #222">Total</th>
               </tr>
             </thead>
@@ -168,9 +170,9 @@ export async function POST(_: Request, { params }: Ctx) {
           </table>
 
           <div style="text-align:right">
-            <p>Sous-total : ${money(q.amountSubtotal)}</p>
-            <p>TPS : ${money(q.tpsAmount)}</p>
-            <p>TVQ : ${money(q.tvqAmount)}</p>
+            <p>${pick(lang, "Sous-total", "Subtotal")} : ${money(q.amountSubtotal)}</p>
+            <p>${pick(lang, "TPS", "GST")} : ${money(q.tpsAmount)}</p>
+            <p>${pick(lang, "TVQ", "QST")} : ${money(q.tvqAmount)}</p>
             <h3>Total : ${money(q.amountTotal)}</h3>
           </div>
 
@@ -179,6 +181,7 @@ export async function POST(_: Request, { params }: Ctx) {
             companyName: company,
             companyAddress: q.companyAddress,
             replyToEmail: user.email,
+            lang,
           })}
         </div>
       `,
@@ -190,8 +193,11 @@ export async function POST(_: Request, { params }: Ctx) {
       console.error("Échec fournisseur de courriel.");
       return NextResponse.json(
         {
-          error:
+          error: pick(
+            lang,
             "Envoi non confirmé. Vous pouvez reprendre l’envoi sans modifier la soumission.",
+            "Delivery unconfirmed. You can retry sending without editing the quote.",
+          ),
         },
         { status: 502 },
       );
@@ -201,7 +207,11 @@ export async function POST(_: Request, { params }: Ctx) {
       WHERE id=${id} AND "userId"=${userId} AND status='SENDING'`;
 
     return NextResponse.json({
-      message: `Soumission envoyée à ${q.clientEmail}.`,
+      message: pick(
+        lang,
+        `Soumission envoyée à ${q.clientEmail}.`,
+        `Quote sent to ${q.clientEmail}.`,
+      ),
       emailId: data?.id,
       status: "SENT",
     });

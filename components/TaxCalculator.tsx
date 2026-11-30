@@ -1,24 +1,27 @@
 "use client";
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useLanguage } from "./LanguageProvider";
+import { formatMoney, pick } from "@/lib/i18n";
 
 const TPS_RATE = 0.05;
 const TVQ_RATE = 0.09975;
 const COMBINED_FACTOR = 1 + TPS_RATE + TVQ_RATE; // 1.14975
 
 const roundCents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
-const fmt = (n: number) =>
-  n.toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
 
 export default function TaxCalculator({
   authenticated = false,
 }: {
   authenticated?: boolean;
 }) {
+  const { lang } = useLanguage();
   const [amountInput, setAmountInput] = useState("1000");
   const [mode, setMode] = useState<"before" | "after">("before");
   const [applyTps, setApplyTps] = useState(true);
   const [applyTvq, setApplyTvq] = useState(true);
+
+  const fmt = (n: number) => formatMoney(n, lang, true);
 
   const result = useMemo(() => {
     const raw = Number(String(amountInput).replace(",", "."));
@@ -42,9 +45,18 @@ export default function TaxCalculator({
     }
   }, [amountInput, mode, applyTps, applyTvq]);
 
+  const combinedPct =
+    lang === "en"
+      ? `${((COMBINED_FACTOR - 1) * 100).toFixed(3)}%`
+      : `${((COMBINED_FACTOR - 1) * 100).toFixed(3).replace(".", ",")} %`;
+
   return (
     <div className="calc-card">
-      <div className="calc-mode-tabs" role="tablist" aria-label="Mode de calcul">
+      <div
+        className="calc-mode-tabs"
+        role="tablist"
+        aria-label={pick(lang, "Mode de calcul", "Calculation mode")}
+      >
         <button
           type="button"
           role="tab"
@@ -52,7 +64,7 @@ export default function TaxCalculator({
           className={mode === "before" ? "active" : ""}
           onClick={() => setMode("before")}
         >
-          Ajouter les taxes (HT → TTC)
+          {pick(lang, "Ajouter les taxes (HT → TTC)", "Add taxes (Pre-tax → Total)")}
         </button>
         <button
           type="button"
@@ -61,7 +73,7 @@ export default function TaxCalculator({
           className={mode === "after" ? "active" : ""}
           onClick={() => setMode("after")}
         >
-          Extraire les taxes (TTC → HT)
+          {pick(lang, "Extraire les taxes (TTC → HT)", "Extract taxes (Total → Pre-tax)")}
         </button>
       </div>
 
@@ -69,8 +81,8 @@ export default function TaxCalculator({
         <div className="calc-inputs">
           <label>
             {mode === "before"
-              ? "Montant avant taxes (CAD)"
-              : "Montant total taxes incluses (CAD)"}
+              ? pick(lang, "Montant avant taxes (CAD)", "Pre-tax amount (CAD)")
+              : pick(lang, "Montant total taxes incluses (CAD)", "Tax-included total (CAD)")}
             <input
               type="number"
               min="0"
@@ -88,7 +100,7 @@ export default function TaxCalculator({
                 className="chip-button"
                 onClick={() => setAmountInput(String(val))}
               >
-                {val} $
+                {lang === "en" ? `$${val}` : `${val} $`}
               </button>
             ))}
           </div>
@@ -99,7 +111,7 @@ export default function TaxCalculator({
                 checked={applyTps}
                 onChange={(e) => setApplyTps(e.target.checked)}
               />
-              TPS (5 %)
+              {pick(lang, "TPS (5 %)", "GST (5%)")}
             </label>
             <label className="checkbox-label">
               <input
@@ -107,7 +119,7 @@ export default function TaxCalculator({
                 checked={applyTvq}
                 onChange={(e) => setApplyTvq(e.target.checked)}
               />
-              TVQ (9,975 %)
+              {pick(lang, "TVQ (9,975 %)", "QST (9.975%)")}
             </label>
           </div>
         </div>
@@ -115,23 +127,25 @@ export default function TaxCalculator({
         <div className="calc-results">
           <div className="document-totals">
             <p>
-              <span>Montant avant taxes</span>
+              <span>{pick(lang, "Montant avant taxes", "Pre-tax amount")}</span>
               <strong>{fmt(result.subtotal)}</strong>
             </p>
             <p>
-              <span>TPS (5 %)</span>
+              <span>{pick(lang, "TPS (5 %)", "GST (5%)")}</span>
               <span>{fmt(result.tps)}</span>
             </p>
             <p>
-              <span>TVQ (9,975 %)</span>
+              <span>{pick(lang, "TVQ (9,975 %)", "QST (9.975%)")}</span>
               <span>{fmt(result.tvq)}</span>
             </p>
             <p>
-              <span>Total des taxes ({((COMBINED_FACTOR - 1) * 100).toFixed(3).replace(".", ",")} %)</span>
+              <span>
+                {pick(lang, "Total des taxes", "Total taxes")} ({combinedPct})
+              </span>
               <span>{fmt(roundCents(result.tps + result.tvq))}</span>
             </p>
             <p>
-              <strong>Total avec taxes</strong>
+              <strong>{pick(lang, "Total avec taxes", "Total with taxes")}</strong>
               <strong>{fmt(result.total)}</strong>
             </p>
           </div>
@@ -141,13 +155,21 @@ export default function TaxCalculator({
               className="button primary"
             >
               {authenticated
-                ? "Créer une facture maintenant →"
-                : "Transformer en vraie facture PDF →"}
+                ? pick(lang, "Créer une facture maintenant →", "Create an invoice now →")
+                : pick(lang, "Transformer en vraie facture PDF →", "Turn into a PDF invoice →")}
             </Link>
             <small className="muted">
               {authenticated
-                ? "TPS (5 %) et TVQ (9,975 %) appliquées automatiquement selon votre profil"
-                : "3 factures gratuites · Calculs TPS/TVQ automatiques et Virement Interac"}
+                ? pick(
+                    lang,
+                    "TPS (5 %) et TVQ (9,975 %) appliquées automatiquement selon votre profil",
+                    "GST (5%) and QST (9.975%) applied automatically per your profile",
+                  )
+                : pick(
+                    lang,
+                    "3 factures gratuites · Calculs TPS/TVQ automatiques et Virement Interac",
+                    "3 free invoices · Automatic GST/QST math and Interac e-Transfer",
+                  )}
             </small>
           </div>
         </div>

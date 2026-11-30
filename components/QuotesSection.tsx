@@ -2,6 +2,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { calculateDocument } from "@/lib/money";
 import { printDocument } from "@/lib/print";
+import { useLanguage } from "./LanguageProvider";
+import { formatDate, formatMoney, pick } from "@/lib/i18n";
+
 type Item = {
   description: string;
   quantity: number;
@@ -10,6 +13,7 @@ type Item = {
   isTpsApplicable?: boolean;
   isTvqApplicable?: boolean;
 };
+
 type Profile = {
   companyName?: string;
   companyAddress?: string;
@@ -17,6 +21,7 @@ type Profile = {
   tvqNumber?: string;
   companyLogo?: string;
 };
+
 type Quote = {
   id: string;
   quoteNumber: string;
@@ -35,7 +40,9 @@ type Quote = {
   amountTotal: number;
   issuerSnapshot?: Profile | null;
 };
+
 type Client = { id: number; name: string };
+
 const blank = (): Item => ({
   description: "",
   quantity: 1,
@@ -43,18 +50,13 @@ const blank = (): Item => ({
   isTpsApplicable: true,
   isTvqApplicable: true,
 });
-const labels: Record<string, string> = {
-  DRAFT: "Brouillon",
-  SENDING: "Envoi à confirmer",
-  SENT: "Envoyée",
-  ACCEPTED: "Acceptée",
-  REJECTED: "Refusée",
-  EXPIRED: "Expirée",
-  CONVERTED: "Convertie",
-};
-const money = (n: number) =>
-  Number(n).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
-async function api<T>(url: string, method = "GET", body?: unknown): Promise<T> {
+
+async function api<T>(
+  url: string,
+  fallbackError: string,
+  method = "GET",
+  body?: unknown,
+): Promise<T> {
   const res = await fetch(url, {
       method,
       ...(body
@@ -65,10 +67,24 @@ async function api<T>(url: string, method = "GET", body?: unknown): Promise<T> {
         : {}),
     }),
     d = await res.json();
-  if (!res.ok) throw new Error(d.error || "Opération impossible.");
+  if (!res.ok) throw new Error(d.error || fallbackError);
   return d;
 }
+
 export default function QuotesSection() {
+  const { lang } = useLanguage();
+  const money = (n: number) => formatMoney(n, lang, true);
+  const labels: Record<string, string> = {
+    DRAFT: pick(lang, "Brouillon", "Draft"),
+    SENDING: pick(lang, "Envoi à confirmer", "Confirming send"),
+    SENT: pick(lang, "Envoyée", "Sent"),
+    ACCEPTED: pick(lang, "Acceptée", "Accepted"),
+    REJECTED: pick(lang, "Refusée", "Rejected"),
+    EXPIRED: pick(lang, "Expirée", "Expired"),
+    CONVERTED: pick(lang, "Convertie", "Converted"),
+  };
+  const fallbackErr = pick(lang, "Opération impossible.", "Operation failed.");
+
   const [quotes, setQuotes] = useState<Quote[]>([]),
     [clients, setClients] = useState<Client[]>([]),
     [profile, setProfile] = useState<Profile>({}),
@@ -81,12 +97,13 @@ export default function QuotesSection() {
     [error, setError] = useState(""),
     [message, setMessage] = useState(""),
     [loading, setLoading] = useState(true);
+
   const load = useCallback(
     () =>
       Promise.all([
-        api<{ quotes: Quote[] }>("/api/quotes"),
-        api<Client[]>("/api/clients"),
-        api<Profile>("/api/profile"),
+        api<{ quotes: Quote[] }>("/api/quotes", fallbackErr),
+        api<Client[]>("/api/clients", fallbackErr),
+        api<Profile>("/api/profile", fallbackErr),
       ])
         .then(([q, c, p]) => {
           setQuotes(q.quotes);
@@ -94,14 +111,20 @@ export default function QuotesSection() {
           setProfile(p);
         })
         .catch((e) =>
-          setError(e instanceof Error ? e.message : "Chargement impossible."),
+          setError(
+            e instanceof Error
+              ? e.message
+              : pick(lang, "Chargement impossible.", "Unable to load data."),
+          ),
         )
         .finally(() => setLoading(false)),
-    [],
+    [fallbackErr, lang],
   );
+
   useEffect(() => {
     void load();
   }, [load]);
+
   async function action(work: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -111,11 +134,12 @@ export default function QuotesSection() {
       await work();
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Opération impossible.");
+      setError(e instanceof Error ? e.message : fallbackErr);
     } finally {
       setBusy(false);
     }
   }
+
   function reset() {
     setEditing(null);
     setClientId("");
@@ -123,6 +147,7 @@ export default function QuotesSection() {
     setNotes("");
     setValidUntil("");
   }
+
   function edit(q: Quote) {
     setEditing(q);
     setClientId(String(q.clientId));
@@ -133,11 +158,13 @@ export default function QuotesSection() {
       .getElementById("quote-editor")
       ?.scrollIntoView({ behavior: "smooth" });
   }
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     await action(async () => {
       await api(
         editing ? `/api/quotes/${editing.id}` : "/api/quotes",
+        fallbackErr,
         editing ? "PATCH" : "POST",
         {
           clientId,
@@ -149,16 +176,23 @@ export default function QuotesSection() {
         },
       );
       reset();
-      setMessage("Brouillon enregistré. Vérifiez-le avant de l’envoyer.");
+      setMessage(
+        pick(
+          lang,
+          "Brouillon enregistré. Vérifiez-le avant de l’envoyer.",
+          "Draft saved. Review it before sending.",
+        ),
+      );
     });
   }
+
   function print(q: Quote) {
     const p = q.issuerSnapshot || profile;
     try {
       printDocument(
         {
           number: q.quoteNumber,
-          date: new Date(q.createdAt).toLocaleDateString("fr-CA"),
+          date: formatDate(q.createdAt, lang),
           clientName: q.clientName,
           items: q.items,
           subtotal: q.amountSubtotal,
@@ -166,14 +200,20 @@ export default function QuotesSection() {
           tvq: q.tvqAmount,
           total: q.amountTotal,
           ...p,
-          notes: `${q.validUntil ? "Valide jusqu’au " + q.validUntil.slice(0, 10) + "\n" : ""}${q.notes || ""}`,
+          notes: `${q.validUntil ? pick(lang, "Valide jusqu’au ", "Valid until ") + q.validUntil.slice(0, 10) + "\n" : ""}${q.notes || ""}`,
         },
         "Soumission",
+        lang,
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Impression impossible.");
+      setError(
+        e instanceof Error
+          ? e.message
+          : pick(lang, "Impression impossible.", "Unable to print."),
+      );
     }
   }
+
   let summary = {
     amountSubtotal: 0,
     tpsAmount: 0,
@@ -186,6 +226,7 @@ export default function QuotesSection() {
       tvq: Boolean(profile.tvqNumber),
     });
   } catch {}
+
   return (
     <>
       {error && (
@@ -201,22 +242,26 @@ export default function QuotesSection() {
       <section className="panel" id="quote-editor">
         <div className="panel-heading">
           <div>
-            <span className="eyebrow">PRÉPAREZ VOTRE PROCHAIN PROJET</span>
+            <span className="eyebrow">
+              {pick(lang, "PRÉPAREZ VOTRE PROCHAIN PROJET", "PREPARE YOUR NEXT PROJECT")}
+            </span>
             <h2>
               {editing
-                ? `Modifier ${editing.quoteNumber}`
-                : "Nouvelle soumission"}
+                ? pick(lang, `Modifier ${editing.quoteNumber}`, `Edit ${editing.quoteNumber}`)
+                : pick(lang, "Nouvelle soumission", "New quote")}
             </h2>
           </div>
           {editing && (
             <button className="text-link" onClick={reset}>
-              Annuler la modification
+              {pick(lang, "Annuler la modification", "Cancel edit")}
             </button>
           )}
         </div>
         <form className="form-stack document-form" onSubmit={save}>
           <fieldset className="form-section">
-            <legend>Client et validité</legend>
+            <legend>
+              {pick(lang, "Client et validité", "Client and validity")}
+            </legend>
             <div className="two-fields">
               <label>
                 Client
@@ -226,7 +271,9 @@ export default function QuotesSection() {
                   value={clientId}
                   onChange={(e) => setClientId(e.target.value)}
                 >
-                  <option value="">Choisir un client</option>
+                  <option value="">
+                    {pick(lang, "Choisir un client", "Select a client")}
+                  </option>
                   {clients.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -235,7 +282,7 @@ export default function QuotesSection() {
                 </select>
               </label>
               <label>
-                Date de validité
+                {pick(lang, "Date de validité", "Valid until")}
                 <input
                   type="date"
                   value={validUntil}
@@ -245,7 +292,7 @@ export default function QuotesSection() {
             </div>
           </fieldset>
           <fieldset className="form-section">
-            <legend>Prestations</legend>
+            <legend>{pick(lang, "Prestations", "Line items")}</legend>
             {items.map((item, index) => (
               <div className="invoice-line-editor" key={index}>
                 <div className="quote-lines">
@@ -267,7 +314,7 @@ export default function QuotesSection() {
                     />
                   </label>
                   <label>
-                    Quantité
+                    {pick(lang, "Quantité", "Quantity")}
                     <input
                       required
                       type="number"
@@ -287,7 +334,7 @@ export default function QuotesSection() {
                     />
                   </label>
                   <label>
-                    Prix CAD
+                    {pick(lang, "Prix CAD", "Price CAD")}
                     <input
                       required
                       type="number"
@@ -326,7 +373,7 @@ export default function QuotesSection() {
                               )
                             }
                           />
-                          {k === 0 ? "TPS" : "TVQ"}
+                          {k === 0 ? pick(lang, "TPS", "GST") : pick(lang, "TVQ", "QST")}
                         </label>
                       ),
                     )}
@@ -339,7 +386,7 @@ export default function QuotesSection() {
                       setItems(items.filter((_, i) => i !== index))
                     }
                   >
-                    Retirer
+                    {pick(lang, "Retirer", "Remove")}
                   </button>
                 </div>
               </div>
@@ -350,13 +397,13 @@ export default function QuotesSection() {
               disabled={items.length >= 100}
               onClick={() => setItems([...items, blank()])}
             >
-              + Ajouter une ligne
+              {pick(lang, "+ Ajouter une ligne", "+ Add a line")}
             </button>
           </fieldset>
           <fieldset className="form-section">
             <legend>Notes</legend>
             <label>
-              Notes et conditions
+              {pick(lang, "Notes et conditions", "Notes and terms")}
               <textarea
                 rows={3}
                 maxLength={5000}
@@ -366,18 +413,18 @@ export default function QuotesSection() {
             </label>
           </fieldset>
           <fieldset className="form-section document-summary">
-            <legend>Récapitulatif</legend>
+            <legend>{pick(lang, "Récapitulatif", "Summary")}</legend>
             <div className="summary-breakdown">
               <p>
-                <span>Sous-total</span>
+                <span>{pick(lang, "Sous-total", "Subtotal")}</span>
                 <span>{money(summary.amountSubtotal)}</span>
               </p>
               <p>
-                <span>TPS</span>
+                <span>{pick(lang, "TPS", "GST")}</span>
                 <span>{money(summary.tpsAmount)}</span>
               </p>
               <p>
-                <span>TVQ</span>
+                <span>{pick(lang, "TVQ", "QST")}</span>
                 <span>{money(summary.tvqAmount)}</span>
               </p>
             </div>
@@ -387,7 +434,9 @@ export default function QuotesSection() {
                 <strong>{money(summary.amountTotal)}</strong>
               </div>
               <button className="button primary" disabled={busy}>
-                {busy ? "Enregistrement…" : "Enregistrer le brouillon"}
+                {busy
+                  ? pick(lang, "Enregistrement…", "Saving…")
+                  : pick(lang, "Enregistrer le brouillon", "Save draft")}
               </button>
             </div>
           </fieldset>
@@ -396,36 +445,56 @@ export default function QuotesSection() {
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <span className="eyebrow">DU PREMIER ÉCHANGE À LA FACTURE</span>
-            <h2>Vos soumissions</h2>
+            <span className="eyebrow">
+              {pick(lang, "DU PREMIER ÉCHANGE À LA FACTURE", "FROM FIRST QUOTE TO INVOICE")}
+            </span>
+            <h2>{pick(lang, "Vos soumissions", "Your quotes")}</h2>
           </div>
           <button
             className="text-link danger-text"
             disabled={busy || !quotes.some((q) => q.status === "DRAFT")}
             onClick={() => {
-              if (confirm("Supprimer tous les brouillons ?"))
+              if (
+                confirm(
+                  pick(lang, "Supprimer tous les brouillons ?", "Delete all drafts?"),
+                )
+              )
                 void action(async () => {
-                  await api("/api/quotes", "DELETE");
+                  await api("/api/quotes", fallbackErr, "DELETE");
                   reset();
-                  setMessage("Brouillons supprimés.");
+                  setMessage(
+                    pick(lang, "Brouillons supprimés.", "Drafts deleted."),
+                  );
                 });
             }}
           >
-            Vider les brouillons
+            {pick(lang, "Vider les brouillons", "Clear drafts")}
           </button>
         </div>
         <p className="field-help">
-          Après envoi, le contenu est figé. Marquez une soumission acceptée
-          uniquement après avoir reçu l’accord du client. La conversion conserve
-          les montants proposés.
+          {pick(
+            lang,
+            "Après envoi, le contenu est figé. Marquez une soumission acceptée uniquement après avoir reçu l’accord du client. La conversion conserve les montants proposés.",
+            "Once sent, quote contents are locked. Mark a quote as accepted only after client approval. Conversion preserves the quoted amounts.",
+          )}
         </p>
         {loading ? (
-          <p>Chargement…</p>
+          <p>{pick(lang, "Chargement…", "Loading…")}</p>
         ) : !quotes.length ? (
           <div className="empty-state">
-            <h3>Vos prochains projets commencent ici.</h3>
+            <h3>
+              {pick(
+                lang,
+                "Vos prochains projets commencent ici.",
+                "Your next projects start here.",
+              )}
+            </h3>
             <p>
-              Préparez votre première soumission dans le formulaire ci-dessus.
+              {pick(
+                lang,
+                "Préparez votre première soumission dans le formulaire ci-dessus.",
+                "Prepare your first quote using the form above.",
+              )}
             </p>
           </div>
         ) : (
@@ -436,7 +505,7 @@ export default function QuotesSection() {
                   <th>Document</th>
                   <th>Client</th>
                   <th>Total</th>
-                  <th>Statut</th>
+                  <th>{pick(lang, "Statut", "Status")}</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -447,8 +516,8 @@ export default function QuotesSection() {
                       <strong>{q.quoteNumber}</strong>
                       <small>
                         {q.validUntil
-                          ? `Valide jusqu’au ${q.validUntil.slice(0, 10)}`
-                          : "Sans échéance"}
+                          ? `${pick(lang, "Valide jusqu’au", "Valid until")} ${q.validUntil.slice(0, 10)}`
+                          : pick(lang, "Sans échéance", "No expiration")}
                       </small>
                     </td>
                     <td>{q.clientName}</td>
@@ -463,7 +532,7 @@ export default function QuotesSection() {
                     <td>
                       <div className="table-actions">
                         <button className="text-link" onClick={() => print(q)}>
-                          Imprimer
+                          {pick(lang, "Imprimer", "Print")}
                         </button>
                         {q.status === "DRAFT" && (
                           <>
@@ -472,20 +541,32 @@ export default function QuotesSection() {
                               disabled={busy}
                               onClick={() => edit(q)}
                             >
-                              Modifier
+                              {pick(lang, "Modifier", "Edit")}
                             </button>
                             <button
                               className="text-link danger-text"
                               disabled={busy}
                               onClick={() => {
-                                if (confirm("Supprimer ce brouillon ?"))
+                                if (
+                                  confirm(
+                                    pick(
+                                      lang,
+                                      "Supprimer ce brouillon ?",
+                                      "Delete this draft?",
+                                    ),
+                                  )
+                                )
                                   void action(async () => {
-                                    await api(`/api/quotes/${q.id}`, "DELETE");
+                                    await api(
+                                      `/api/quotes/${q.id}`,
+                                      fallbackErr,
+                                      "DELETE",
+                                    );
                                     if (editing?.id === q.id) reset();
                                   });
                               }}
                             >
-                              Supprimer
+                              {pick(lang, "Supprimer", "Delete")}
                             </button>
                           </>
                         )}
@@ -496,18 +577,26 @@ export default function QuotesSection() {
                             onClick={() => {
                               if (
                                 confirm(
-                                  `Envoyer cette soumission à ${q.clientEmail || "l’adresse du client"} ? Son contenu sera figé.`,
+                                  lang === "en"
+                                    ? `Send this quote to ${q.clientEmail || "the client's email"}? Its content will be locked.`
+                                    : `Envoyer cette soumission à ${q.clientEmail || "l’adresse du client"} ? Son contenu sera figé.`,
                                 )
                               )
                                 void action(async () => {
-                                  await api(`/api/quotes/${q.id}`, "POST");
-                                  setMessage("Soumission envoyée.");
+                                  await api(
+                                    `/api/quotes/${q.id}`,
+                                    fallbackErr,
+                                    "POST",
+                                  );
+                                  setMessage(
+                                    pick(lang, "Soumission envoyée.", "Quote sent."),
+                                  );
                                 });
                             }}
                           >
                             {q.status === "SENDING"
-                              ? "Reprendre l’envoi"
-                              : "Envoyer"}
+                              ? pick(lang, "Reprendre l’envoi", "Resume sending")
+                              : pick(lang, "Envoyer", "Send")}
                           </button>
                         )}
                         {q.status === "SENT" &&
@@ -519,14 +608,21 @@ export default function QuotesSection() {
                               onClick={() => {
                                 if (
                                   confirm(
-                                    `Marquer la soumission « ${labels[status]} » ?`,
+                                    lang === "en"
+                                      ? `Mark quote as “${labels[status]}”?`
+                                      : `Marquer la soumission « ${labels[status]} » ?`,
                                   )
                                 )
                                   void action(async () => {
-                                    await api(`/api/quotes/${q.id}`, "PATCH", {
-                                      status,
-                                      version: q.version,
-                                    });
+                                    await api(
+                                      `/api/quotes/${q.id}`,
+                                      fallbackErr,
+                                      "PATCH",
+                                      {
+                                        status,
+                                        version: q.version,
+                                      },
+                                    );
                                   });
                               }}
                             >
@@ -541,14 +637,24 @@ export default function QuotesSection() {
                               void action(async () => {
                                 const result = await api<{
                                   invoiceNumber: string;
-                                }>(`/api/quotes/${q.id}/convert`, "POST");
+                                }>(
+                                  `/api/quotes/${q.id}/convert`,
+                                  fallbackErr,
+                                  "POST",
+                                );
                                 setMessage(
-                                  `Facture ${result.invoiceNumber} créée. Retrouvez-la dans Facturation.`,
+                                  lang === "en"
+                                    ? `Invoice ${result.invoiceNumber} created. Find it under Invoicing.`
+                                    : `Facture ${result.invoiceNumber} créée. Retrouvez-la dans Facturation.`,
                                 );
                               })
                             }
                           >
-                            Convertir en facture
+                            {pick(
+                              lang,
+                              "Convertir en facture",
+                              "Convert to invoice",
+                            )}
                           </button>
                         )}
                       </div>

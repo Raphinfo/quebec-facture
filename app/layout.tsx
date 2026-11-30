@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 
 import Footer from "@/components/Footer";
+import LanguageToggle from "@/components/LanguageToggle";
+import { LanguageProvider } from "@/components/LanguageProvider";
+import { intlLocale, pick } from "@/lib/i18n";
+import { getServerLang } from "@/lib/i18n-server";
 import "./globals.css";
 
 const appBase = (() => {
@@ -11,43 +15,73 @@ const appBase = (() => {
   }
 })();
 
-export const metadata: Metadata = {
-  metadataBase: appBase,
-  title: "Québec Facture — Facturation, Soumissions & TPS/TVQ",
-  description:
+export async function generateMetadata(): Promise<Metadata> {
+  const lang = await getServerLang();
+  const title = pick(
+    lang,
+    "Québec Facture — Facturation, Soumissions & TPS/TVQ",
+    "Québec Facture — Invoicing, Quotes & GST/QST",
+  );
+  const description = pick(
+    lang,
     "Projet portfolio et démonstration technique de facturation québécoise : soumissions, factures PDF, calcul TPS/TVQ, Virement Interac et intégration Stripe en mode test.",
-  robots: {
-    index: false,
-    follow: false,
-    nocache: true,
-    googleBot: {
+    "Portfolio & technical demo for Quebec invoicing: quotes, PDF invoices, GST/QST calculation, Interac e-Transfer, and Stripe test-mode billing.",
+  );
+
+  return {
+    metadataBase: appBase,
+    title,
+    description,
+    robots: {
       index: false,
       follow: false,
+      nocache: true,
+      googleBot: {
+        index: false,
+        follow: false,
+      },
     },
-  },
-  openGraph: {
-    title: "Québec Facture — Facturation, Soumissions & TPS/TVQ",
-    description:
-      "Créez et envoyez vos soumissions et factures PDF avec calcul exact TPS/TVQ, Virement Interac et rapports fiscaux pour le Québec.",
-    type: "website",
-    locale: "fr_CA",
-    siteName: "Québec Facture",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Québec Facture — Facturation & TPS/TVQ",
-    description:
-      "Facturation simple pour travailleurs autonomes et PME du Québec. 3 factures gratuites.",
-  },
-};
+    openGraph: {
+      title,
+      description: pick(
+        lang,
+        "Créez et envoyez vos soumissions et factures PDF avec calcul exact TPS/TVQ, Virement Interac et rapports fiscaux pour le Québec.",
+        "Create and send quotes and PDF invoices with accurate GST/QST calculation, Interac e-Transfer, and tax reports for Quebec.",
+      ),
+      type: "website",
+      locale: lang === "en" ? "en_CA" : "fr_CA",
+      siteName: "Québec Facture",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: pick(
+        lang,
+        "Québec Facture — Facturation & TPS/TVQ",
+        "Québec Facture — Invoicing & GST/QST",
+      ),
+      description: pick(
+        lang,
+        "Facturation simple pour travailleurs autonomes et PME du Québec. 3 factures gratuites.",
+        "Simple invoicing for Quebec freelancers and SMBs. 3 free invoices.",
+      ),
+    },
+  };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const lang = await getServerLang();
+
   return (
-    <html lang="fr-CA" className="h-full" data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html
+      lang={intlLocale(lang)}
+      className="h-full"
+      data-scroll-behavior="smooth"
+      suppressHydrationWarning
+    >
       <head>
         <script
           dangerouslySetInnerHTML={{
@@ -77,18 +111,34 @@ export default function RootLayout({
       </head>
 
       <body className="antialiased min-h-screen flex flex-col justify-between">
-        <a className="skip-link" href="#main-content">
-          Aller au contenu
-        </a>
-        <div className="demo-banner" role="note">
-          <strong>Mode portfolio &amp; démonstration</strong> — Projet étudiant non
-          commercialisé · Paiements Stripe en mode test uniquement (aucune carte
-          réelle débitée).
-        </div>
-        <main id="main-content" className="flex-grow">
-          {children}
-        </main>
-        <Footer />
+        <LanguageProvider initialLang={lang}>
+          <a className="skip-link" href="#main-content">
+            {pick(lang, "Aller au contenu", "Skip to content")}
+          </a>
+          <div className="demo-banner" role="note">
+            <div className="demo-banner-inner">
+              <span>
+                <strong>
+                  {pick(
+                    lang,
+                    "Mode portfolio & démonstration",
+                    "Portfolio & Demo Mode",
+                  )}
+                </strong>{" "}
+                {pick(
+                  lang,
+                  "— Projet étudiant non commercialisé · Paiements Stripe en mode test uniquement (aucune carte réelle débitée).",
+                  "— Non-commercial student project · Stripe test-mode payments only (no real card charged).",
+                )}
+              </span>
+              <LanguageToggle />
+            </div>
+          </div>
+          <main id="main-content" className="flex-grow">
+            {children}
+          </main>
+          <Footer />
+        </LanguageProvider>
       </body>
     </html>
   );

@@ -3,6 +3,8 @@ import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { apiError } from "@/lib/http";
 import { InputError } from "@/lib/validation";
+import { formatDate } from "@/lib/i18n";
+import { getUserLang } from "@/lib/i18n-server";
 import { generateDocumentPdf } from "@/lib/pdf";
 
 export const dynamic = "force-dynamic";
@@ -39,14 +41,14 @@ export async function GET(_: Request, { params }: Ctx) {
     `;
 
     if (!inv) throw new InputError("Facture introuvable.", 404);
+    const lang = await getUserLang(userId);
 
     const pdfBytes = await generateDocumentPdf({
       kind: "Facture",
+      locale: lang,
       number: inv.invoiceNumber,
-      date: new Date(inv.createdAt).toLocaleDateString("fr-CA"),
-      dueDate: inv.dueDate
-        ? new Date(inv.dueDate).toLocaleDateString("fr-CA", { timeZone: "UTC" })
-        : undefined,
+      date: formatDate(inv.createdAt, lang),
+      dueDate: inv.dueDate ? formatDate(inv.dueDate, lang, true) : undefined,
       status: inv.status,
       companyName: inv.companyName || undefined,
       companyAddress: inv.companyAddress || undefined,

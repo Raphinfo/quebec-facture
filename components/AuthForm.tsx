@@ -3,21 +3,32 @@ import { useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Brand from "./Brand";
+import { useLanguage } from "./LanguageProvider";
+import { normalizeLang, pick } from "@/lib/i18n";
+
 type Mode = "login" | "register" | "forgot" | "reset";
+
 function Form({ mode }: { mode: Mode }) {
   const params = useSearchParams();
   const router = useRouter();
+  const { lang, setLang } = useLanguage();
   const [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
+
   const title = {
-    login: "Heureux de vous retrouver.",
-    register: "Votre prochaine facture commence ici.",
-    forgot: "Retrouvez votre accès.",
-    reset: "Un nouveau départ.",
+    login: pick(lang, "Heureux de vous retrouver.", "Welcome back."),
+    register: pick(
+      lang,
+      "Votre prochaine facture commence ici.",
+      "Your next invoice starts here.",
+    ),
+    forgot: pick(lang, "Retrouvez votre accès.", "Recover your access."),
+    reset: pick(lang, "Un nouveau départ.", "A fresh start."),
   }[mode];
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -33,54 +44,89 @@ function Form({ mode }: { mode: Mode }) {
       const res = await fetch(`/api/auth/${endpoint}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, token: params.get("token") }),
+        body: JSON.stringify({
+          email,
+          password,
+          locale: lang,
+          token: params.get("token"),
+        }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Impossible de continuer.");
+      if (!res.ok)
+        throw new Error(
+          data.error || pick(lang, "Impossible de continuer.", "Unable to continue."),
+        );
+      if (data.lang) await setLang(normalizeLang(data.lang));
       if (mode === "login" || mode === "register")
         router.replace(mode === "register" ? "/choose-plan" : "/dashboard");
       else setMessage(data.message);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Une erreur est survenue.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : pick(lang, "Une erreur est survenue.", "An error occurred."),
+      );
     } finally {
       setBusy(false);
     }
   }
+
   return (
     <div className="auth-layout">
       <aside className="auth-story">
         <Brand />
         <div>
-          <span className="eyebrow">Votre entreprise. Votre rythme.</span>
+          <span className="eyebrow">
+            {pick(lang, "Votre entreprise. Votre rythme.", "Your business. Your pace.")}
+          </span>
           <h1>
-            Moins de paperasse.
+            {pick(lang, "Moins de paperasse.", "Less paperwork.")}
             <br />
-            Plus de place
+            {pick(lang, "Plus de place", "More time")}
             <br />
-            <em>pour votre métier.</em>
+            <em>{pick(lang, "pour votre métier.", "for your craft.")}</em>
           </h1>
           <p>
-            Clients, soumissions et factures réunis dans un espace pensé pour
-            votre quotidien.
+            {pick(
+              lang,
+              "Clients, soumissions et factures réunis dans un espace pensé pour votre quotidien.",
+              "Clients, quotes, and invoices gathered in one workspace built for your day-to-day.",
+            )}
           </p>
         </div>
         <span className="small">
-          Pensé au Québec · Montants en dollars canadiens
+          {pick(
+            lang,
+            "Pensé au Québec · Montants en dollars canadiens",
+            "Built in Quebec · Amounts in Canadian dollars",
+          )}
         </span>
       </aside>
       <section className="auth-panel">
         <Link href="/" className="text-link">
-          ← Retour à l’accueil
+          {pick(lang, "← Retour à l’accueil", "← Back to home")}
         </Link>
         <div className="auth-card">
           <span className="eyebrow">QUÉBEC FACTURE</span>
           <h2>{title}</h2>
           <p className="muted">
             {mode === "register"
-              ? "Créez votre compte et émettez vos trois premières factures gratuitement."
+              ? pick(
+                  lang,
+                  "Créez votre compte et émettez vos trois premières factures gratuitement.",
+                  "Create your account and issue your first three invoices for free.",
+                )
               : mode === "login"
-                ? "Connectez-vous à votre espace de travail."
-                : "Nous vous accompagnons pour récupérer votre compte."}
+                ? pick(
+                    lang,
+                    "Connectez-vous à votre espace de travail.",
+                    "Sign in to your workspace.",
+                  )
+                : pick(
+                    lang,
+                    "Nous vous accompagnons pour récupérer votre compte.",
+                    "Let us help you recover your account.",
+                  )}
           </p>
           {error && (
             <div className="notice error" role="alert">
@@ -89,23 +135,27 @@ function Form({ mode }: { mode: Mode }) {
           )}
           {message && (
             <div className="notice success" role="status">
-              {message} <Link href="/login">Se connecter</Link>
+              {message}{" "}
+              <Link href="/login">{pick(lang, "Se connecter", "Sign in")}</Link>
             </div>
           )}
           <form onSubmit={submit} className="form-stack">
             {mode === "register" && (
               <p className="field-help">
-                Votre courriel et votre mot de passe servent à créer et sécuriser
-                votre compte. Le mot de passe est conservé sous forme hachée.
-                Des prestataires techniques traitent ces renseignements, notamment
-                à l’extérieur du Québec. Consultez les destinataires et les moyens
-                d’exercer vos droits dans la{" "}
-                <Link href="/politique-de-confidentialite">politique de confidentialité</Link>.
+                {pick(
+                  lang,
+                  "Votre courriel et votre mot de passe servent à créer et sécuriser votre compte. Le mot de passe est conservé sous forme hachée. Des prestataires techniques traitent ces renseignements, notamment à l’extérieur du Québec. Consultez les destinataires et les moyens d’exercer vos droits dans la ",
+                  "Your email and password are used to create and secure your account. Passwords are stored hashed. Technical providers may process this data outside Quebec. Review recipients and how to exercise your rights in the ",
+                )}
+                <Link href="/politique-de-confidentialite">
+                  {pick(lang, "politique de confidentialité", "privacy policy")}
+                </Link>
+                .
               </p>
             )}
             {mode !== "reset" && (
               <label>
-                Adresse courriel
+                {pick(lang, "Adresse courriel", "Email address")}
                 <input
                   type="email"
                   autoComplete="email"
@@ -118,7 +168,7 @@ function Form({ mode }: { mode: Mode }) {
             )}
             {mode !== "forgot" && (
               <label>
-                Mot de passe
+                {pick(lang, "Mot de passe", "Password")}
                 <input
                   type="password"
                   autoComplete={
@@ -131,8 +181,11 @@ function Form({ mode }: { mode: Mode }) {
                 />
                 {mode !== "login" && (
                   <span className="field-help">
-                    Au moins 12 caractères. Utilisez une phrase facile à
-                    retenir.
+                    {pick(
+                      lang,
+                      "Au moins 12 caractères. Utilisez une phrase facile à retenir.",
+                      "At least 12 characters. Use a memorable passphrase.",
+                    )}
                   </span>
                 )}
               </label>
@@ -140,48 +193,66 @@ function Form({ mode }: { mode: Mode }) {
             {mode === "register" && (
               <label className="checkbox-label">
                 <input type="checkbox" required />
-                J’ai lu les <Link href="/conditions">conditions</Link> et la{" "}
+                {pick(lang, "J’ai lu les ", "I have read the ")}
+                <Link href="/conditions">{pick(lang, "conditions", "terms")}</Link>
+                {pick(lang, " et la ", " and the ")}
                 <Link href="/politique-de-confidentialite">
-                  politique de confidentialité
+                  {pick(lang, "politique de confidentialité", "privacy policy")}
                 </Link>
                 .
               </label>
             )}
             <button className="button primary" disabled={busy}>
               {busy
-                ? "Un instant…"
+                ? pick(lang, "Un instant…", "One moment…")
                 : {
-                    login: "Se connecter →",
-                    register: "Créer mon compte →",
-                    forgot: "Recevoir un lien",
-                    reset: "Enregistrer le mot de passe",
+                    login: pick(lang, "Se connecter →", "Sign in →"),
+                    register: pick(lang, "Créer mon compte →", "Create my account →"),
+                    forgot: pick(lang, "Recevoir un lien", "Send reset link"),
+                    reset: pick(lang, "Enregistrer le mot de passe", "Save password"),
                   }[mode]}
             </button>
           </form>
           <div className="auth-links">
             {mode === "login" ? (
               <>
-                <Link href="/forgot-password">Mot de passe oublié ?</Link>
+                <Link href="/forgot-password">
+                  {pick(lang, "Mot de passe oublié ?", "Forgot password?")}
+                </Link>
                 <p>
-                  Pas encore de compte ?{" "}
-                  <Link href="/register">Commencer gratuitement</Link>
+                  {pick(lang, "Pas encore de compte ?", "No account yet?")}{" "}
+                  <Link href="/register">
+                    {pick(lang, "Commencer gratuitement", "Start for free")}
+                  </Link>
                 </p>
               </>
             ) : (
-              <Link href="/login">Vous avez déjà un compte ? Se connecter</Link>
+              <Link href="/login">
+                {pick(
+                  lang,
+                  "Vous avez déjà un compte ? Se connecter",
+                  "Already have an account? Sign in",
+                )}
+              </Link>
             )}
           </div>
         </div>
         <span className="small muted">
-          Un espace pour garder votre administration en ordre.
+          {pick(
+            lang,
+            "Un espace pour garder votre administration en ordre.",
+            "A workspace built to keep your billing organized.",
+          )}
         </span>
       </section>
     </div>
   );
 }
+
 export default function AuthForm({ mode }: { mode: Mode }) {
+  const { lang } = useLanguage();
   return (
-    <Suspense fallback={<p>Chargement…</p>}>
+    <Suspense fallback={<p>{pick(lang, "Chargement…", "Loading…")}</p>}>
       <Form mode={mode} />
     </Suspense>
   );

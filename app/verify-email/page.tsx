@@ -2,7 +2,11 @@
 import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { useLanguage } from "@/components/LanguageProvider";
+import { pick } from "@/lib/i18n";
+
 function Verify() {
+  const { lang } = useLanguage();
   const params = useSearchParams(),
     [message, setMessage] = useState(""),
     [error, setError] = useState(""),
@@ -20,18 +24,31 @@ function Verify() {
       if (!r.ok) throw new Error(d.error);
       setMessage(d.message);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Vérification impossible.");
+      setError(
+        e instanceof Error
+          ? e.message
+          : pick(lang, "Vérification impossible.", "Verification failed."),
+      );
     } finally {
       setBusy(false);
     }
   }
   return (
     <section className="public-document">
-      <span className="eyebrow">VOTRE COMPTE</span>
-      <h1>Confirmez votre adresse courriel.</h1>
+      <span className="eyebrow">{pick(lang, "VOTRE COMPTE", "YOUR ACCOUNT")}</span>
+      <h1>
+        {pick(
+          lang,
+          "Confirmez votre adresse courriel.",
+          "Confirm your email address.",
+        )}
+      </h1>
       <p>
-        Cette étape permet de vérifier que cette adresse vous appartient avant
-        l’envoi de documents.
+        {pick(
+          lang,
+          "Cette étape permet de vérifier que cette adresse vous appartient avant l’envoi de documents.",
+          "This step verifies that this email address belongs to you before sending documents.",
+        )}
       </p>
       {error && (
         <p role="alert" className="notice error">
@@ -48,18 +65,24 @@ function Verify() {
           disabled={busy}
           onClick={() => void verify()}
         >
-          {busy ? "Vérification…" : "Confirmer mon adresse"}
+          {busy
+            ? pick(lang, "Vérification…", "Verifying…")
+            : pick(lang, "Confirmer mon adresse", "Confirm my email")}
         </button>
       )}
       <p>
-        <Link href="/dashboard">Revenir à mon espace →</Link>
+        <Link href="/dashboard">
+          {pick(lang, "Revenir à mon espace →", "Back to my workspace →")}
+        </Link>
       </p>
     </section>
   );
 }
+
 export default function Page() {
+  const { lang } = useLanguage();
   return (
-    <Suspense fallback={<p>Chargement…</p>}>
+    <Suspense fallback={<p>{pick(lang, "Chargement…", "Loading…")}</p>}>
       <Verify />
     </Suspense>
   );

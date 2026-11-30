@@ -6,9 +6,12 @@ import QuotesSection from "./QuotesSection";
 import TaxReportSection from "./TaxReportSection";
 import TaxCalculator from "./TaxCalculator";
 import ThemeToggle from "./ThemeToggle";
+import LanguageToggle from "./LanguageToggle";
+import { useLanguage } from "./LanguageProvider";
 import ClientDrawer, { type CreatedClient } from "./ClientDrawer";
 import CompanyLogoUpload from "./CompanyLogoUpload";
 import SubscriptionPanel from "./SubscriptionPanel";
+import { formatDate, formatMoney, normalizeLang, pick, type Lang } from "@/lib/i18n";
 import { calculateDocument } from "@/lib/money";
 import { printDocument } from "@/lib/print";
 
@@ -21,6 +24,7 @@ type Profile = {
   companyLogo: string;
   interacEmail: string;
   paymentTermsDays: number;
+  locale?: Lang;
   invoicesIssued: number;
   plan: string;
   subscriptionStatus: string;
@@ -78,8 +82,6 @@ type Expense = {
   category: string;
   createdAt: string;
 };
-const money = (v: number | string) =>
-  Number(v).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
 const blankLine = (): Line => ({
   description: "",
   quantity: "1",
@@ -95,6 +97,7 @@ const initialProfile: Profile = {
   companyLogo: "",
   interacEmail: "",
   paymentTermsDays: 30,
+  locale: "fr",
   invoicesIssued: 0,
   plan: "FREE",
   subscriptionStatus: "ACTIVE",
@@ -103,10 +106,10 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   const data = await res.json();
   if (res.status === 401) {
-    throw new Error("Session expirée.");
+    throw new Error("SESSION_EXPIRED");
   }
   if (!res.ok)
-    throw new Error(data.error || "Impossible de terminer cette opération.");
+    throw new Error(data.error || "API_FAILED");
   return data as T;
 }
 const json = (body: unknown, method = "POST"): RequestInit => ({
@@ -116,6 +119,8 @@ const json = (body: unknown, method = "POST"): RequestInit => ({
 });
 export default function DashboardWorkspace() {
   const router = useRouter();
+  const { lang, setLang } = useLanguage();
+  const money = (v: number | string) => formatMoney(v, lang, true);
   const tab = useSearchParams().get("tab") || "billing";
   const [profile, setProfile] = useState<Profile>(initialProfile),
     [clients, setClients] = useState<Client[]>([]),
@@ -157,10 +162,22 @@ export default function DashboardWorkspace() {
           setError("");
         })
         .catch((e) => {
-          setError(e instanceof Error ? e.message : "Chargement impossible.");
+          const msg =
+            e instanceof Error && e.message === "SESSION_EXPIRED"
+              ? pick(lang, "Session expirée.", "Session expired.")
+              : e instanceof Error && e.message === "API_FAILED"
+                ? pick(
+                    lang,
+                    "Impossible de terminer cette opération.",
+                    "Unable to complete this operation.",
+                  )
+                : e instanceof Error
+                  ? e.message
+                  : pick(lang, "Chargement impossible.", "Unable to load data.");
+          setError(msg);
         })
         .finally(() => setLoading(false)),
-    [],
+    [lang],
   );
   useEffect(() => {
     void load();
@@ -200,7 +217,19 @@ export default function DashboardWorkspace() {
     try {
       await work();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Une erreur est survenue.");
+      const msg =
+        e instanceof Error && e.message === "SESSION_EXPIRED"
+          ? pick(lang, "Session expirée.", "Session expired.")
+          : e instanceof Error && e.message === "API_FAILED"
+            ? pick(
+                lang,
+                "Impossible de terminer cette opération.",
+                "Unable to complete this operation.",
+              )
+            : e instanceof Error
+              ? e.message
+              : pick(lang, "Une erreur est survenue.", "An error occurred.");
+      setError(msg);
     } finally {
       setBusy(false);
     }
@@ -223,22 +252,38 @@ export default function DashboardWorkspace() {
       setLines([blankLine()]);
       setClientId("");
       await load();
-      setMessage(`Facture ${result.invoiceNumber} émise et conservée.`);
+      setMessage(
+        pick(
+          lang,
+          `Facture ${result.invoiceNumber} émise et conservée.`,
+          `Invoice ${result.invoiceNumber} issued and saved.`,
+        ),
+      );
     });
   }
   async function updateStatus(invoice: Invoice, status: string) {
     if (
       !confirm(
         status === "PAID"
-          ? "Confirmer que cette facture a été intégralement payée ?"
-          : "Annuler cette facture ? Son document et son numéro seront conservés.",
+          ? pick(
+              lang,
+              "Confirmer que cette facture a été intégralement payée ?",
+              "Confirm this invoice has been paid in full?",
+            )
+          : pick(
+              lang,
+              "Annuler cette facture ? Son document et son numéro seront conservés.",
+              "Cancel this invoice? The document and number will remain in history.",
+            ),
       )
     )
       return;
     await action(async () => {
       await api(`/api/invoices/${invoice.id}`, json({ status }, "PATCH"));
       await load();
-      setMessage("Le statut a été mis à jour.");
+      setMessage(
+        pick(lang, "Le statut a été mis à jour.", "Status updated."),
+      );
     });
   }
   async function saveProfile(e: React.FormEvent) {
@@ -246,12 +291,19 @@ export default function DashboardWorkspace() {
     if (logoReading) return;
     await action(async () => {
       await api("/api/profile", json(profile, "PUT"));
+      if (profile.locale) {
+        await setLang(normalizeLang(profile.locale));
+      }
       setSavedLogo(profile.companyLogo || "");
       setCompanyConfigured(
         Boolean(profile.companyName.trim() && profile.companyAddress.trim()),
       );
       setMessage(
-        "Les informations de votre entreprise ont été enregistrées. Les documents déjà émis sont inchangés.",
+        pick(
+          lang,
+          "Les informations de votre entreprise ont été enregistrées. Les documents déjà émis sont inchangés.",
+          "Your business profile has been saved. Previously issued documents remain unchanged.",
+        ),
       );
     });
   }
@@ -263,7 +315,7 @@ export default function DashboardWorkspace() {
       await api("/api/expenses", json(b));
       await load();
       form.reset();
-      setMessage("Dépense enregistrée.");
+      setMessage(pick(lang, "Dépense enregistrée.", "Expense saved."));
     });
   }
   async function sendInvoice(invoice: Invoice) {
@@ -295,7 +347,11 @@ export default function DashboardWorkspace() {
     );
     setError("");
     setMessage(
-      `Prestations de ${invoice.invoiceNumber} copiées dans le formulaire ci-dessus.`,
+      pick(
+        lang,
+        `Prestations de ${invoice.invoiceNumber} copiées dans le formulaire ci-dessus.`,
+        `Line items from ${invoice.invoiceNumber} copied into the form above.`,
+      ),
     );
     document
       .getElementById("create-invoice")
@@ -317,30 +373,36 @@ export default function DashboardWorkspace() {
   }
   function print(invoice: Invoice) {
     try {
-      printDocument({
-        number: invoice.invoiceNumber,
-        date: new Date(invoice.createdAt).toLocaleDateString("fr-CA"),
-        dueDate: invoice.dueDate
-          ? new Date(invoice.dueDate).toLocaleDateString("fr-CA", {
-              timeZone: "UTC",
-            })
-          : undefined,
-        clientName: invoice.clientName,
-        clientCompany: invoice.clientCompany,
-        items: invoice.items,
-        subtotal: invoice.amountSubtotal,
-        tps: invoice.tpsAmount,
-        tvq: invoice.tvqAmount,
-        total: invoice.amountTotal,
-        companyName: invoice.userCompanyName,
-        companyAddress: invoice.userCompanyAddress,
-        tpsNumber: invoice.userTpsNumber,
-        tvqNumber: invoice.userTvqNumber,
-        companyLogo: invoice.userCompanyLogo,
-        interacEmail: invoice.userInteracEmail || undefined,
-      });
+      printDocument(
+        {
+          number: invoice.invoiceNumber,
+          date: formatDate(invoice.createdAt, lang),
+          dueDate: invoice.dueDate
+            ? formatDate(invoice.dueDate, lang, true)
+            : undefined,
+          clientName: invoice.clientName,
+          clientCompany: invoice.clientCompany,
+          items: invoice.items,
+          subtotal: invoice.amountSubtotal,
+          tps: invoice.tpsAmount,
+          tvq: invoice.tvqAmount,
+          total: invoice.amountTotal,
+          companyName: invoice.userCompanyName,
+          companyAddress: invoice.userCompanyAddress,
+          tpsNumber: invoice.userTpsNumber,
+          tvqNumber: invoice.userTvqNumber,
+          companyLogo: invoice.userCompanyLogo,
+          interacEmail: invoice.userInteracEmail || undefined,
+        },
+        "Facture",
+        lang,
+      );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Impression impossible.");
+      setError(
+        e instanceof Error
+          ? e.message
+          : pick(lang, "Impression impossible.", "Unable to print."),
+      );
     }
   }
   let preview = {
@@ -381,39 +443,53 @@ export default function DashboardWorkspace() {
     ["ACTIVE", "TRIALING"].includes(profile.subscriptionStatus);
   const freeUsed = Math.min(3, Math.max(profile.invoicesIssued || 0, invoices.length));
   const titles: Record<string, string> = {
-    billing: "Votre activité, en clair.",
-    quotes: "Des projets qui prennent forme.",
-    reports: "Vos taxes et revenus, en un coup d’œil.",
-    calculator: "Calculateur rapide TPS / TVQ.",
-    company: "Une entreprise qui vous ressemble.",
-    expenses: "Chaque dépense à sa place.",
-    subscription: "Un forfait à votre rythme.",
+    billing: pick(lang, "Votre activité, en clair.", "Your business, crystal clear."),
+    quotes: pick(lang, "Des projets qui prennent forme.", "Projects taking shape."),
+    reports: pick(
+      lang,
+      "Vos taxes et revenus, en un coup d’œil.",
+      "Your taxes and revenue at a glance.",
+    ),
+    calculator: pick(lang, "Calculateur rapide TPS / TVQ.", "Quick GST / QST Calculator."),
+    company: pick(
+      lang,
+      "Une entreprise qui vous ressemble.",
+      "Your business identity.",
+    ),
+    expenses: pick(lang, "Chaque dépense à sa place.", "Every expense in its place."),
+    subscription: pick(lang, "Un forfait à votre rythme.", "A plan that fits your pace."),
   };
   return (
     <div className="dashboard-content">
       <header className="workspace-header">
         <div>
           <span className="eyebrow">
-            {profile.companyName || "VOTRE ESPACE"}
+            {profile.companyName || pick(lang, "VOTRE ESPACE", "YOUR WORKSPACE")}
           </span>
-          <h1>{titles[tab] || "Votre espace de travail."}</h1>
+          <h1>{titles[tab] || pick(lang, "Votre espace de travail.", "Your workspace.")}</h1>
           <p>
-            Les bons outils pour garder le fil, du premier contact au dernier
-            paiement.
+            {pick(
+              lang,
+              "Les bons outils pour garder le fil, du premier contact au dernier paiement.",
+              "The right tools to stay on top of things, from first quote to final payment.",
+            )}
           </p>
         </div>
-        <ThemeToggle />
+        <div className="header-controls">
+          <LanguageToggle />
+          <ThemeToggle />
+        </div>
       </header>
       {error && (
         <div role="alert" className="notice error">
           {error}{" "}
-          {error === "Session expirée." && (
+          {(error === "Session expirée." || error === "Session expired.") && (
             <Link href="/login" className="text-link">
-              Se reconnecter
+              {pick(lang, "Se reconnecter", "Sign in again")}
             </Link>
           )}
           <button type="button" onClick={() => void load()}>
-            Recharger les données
+            {pick(lang, "Recharger les données", "Reload data")}
           </button>
         </div>
       )}
@@ -425,7 +501,7 @@ export default function DashboardWorkspace() {
       {loading ? (
         <div className="loading-state" role="status">
           <span className="loading-dot" />
-          Chargement de votre espace…
+          {pick(lang, "Chargement de votre espace…", "Loading your workspace…")}
         </div>
       ) : (
         <>
@@ -435,28 +511,40 @@ export default function DashboardWorkspace() {
               aria-labelledby="account-setup-title"
             >
               <div>
-                <h2 id="account-setup-title">Finaliser votre compte</h2>
-                <p>Les étapes pour préparer et envoyer vos documents.</p>
+                <h2 id="account-setup-title">
+                  {pick(lang, "Finaliser votre compte", "Complete your account")}
+                </h2>
+                <p>
+                  {pick(
+                    lang,
+                    "Les étapes pour préparer et envoyer vos documents.",
+                    "Steps to prepare and send your documents.",
+                  )}
+                </p>
               </div>
               <ol>
                 <li>
                   <span
                     className={`setup-state ${companyConfigured ? "complete" : ""}`}
                   >
-                    {companyConfigured ? "✓ Terminé" : "À compléter"}
+                    {companyConfigured
+                      ? pick(lang, "✓ Terminé", "✓ Done")
+                      : pick(lang, "À compléter", "To complete")}
                   </span>
                   <Link href="/dashboard?tab=company" className="text-link">
-                    Configurer mon entreprise
+                    {pick(lang, "Configurer mon entreprise", "Configure my business")}
                   </Link>
                 </li>
                 <li>
                   <span
                     className={`setup-state ${profile.emailVerifiedAt ? "complete" : ""}`}
                   >
-                    {profile.emailVerifiedAt ? "✓ Confirmé" : "À confirmer"}
+                    {profile.emailVerifiedAt
+                      ? pick(lang, "✓ Confirmé", "✓ Confirmed")
+                      : pick(lang, "À confirmer", "To confirm")}
                   </span>
                   {profile.emailVerifiedAt ? (
-                    <span>Confirmer mon courriel</span>
+                    <span>{pick(lang, "Confirmer mon courriel", "Confirm my email")}</span>
                   ) : (
                     <button
                       type="button"
@@ -472,7 +560,7 @@ export default function DashboardWorkspace() {
                         })
                       }
                     >
-                      Confirmer mon courriel
+                      {pick(lang, "Confirmer mon courriel", "Confirm my email")}
                     </button>
                   )}
                 </li>
@@ -482,13 +570,28 @@ export default function DashboardWorkspace() {
           {tab === "billing" && (
             <>
               {!isPro && (
-                <section className="quota-banner" aria-label="Forfait Découverte">
+                <section
+                  className="quota-banner"
+                  aria-label={pick(lang, "Forfait Découverte", "Discovery Plan")}
+                >
                   <div>
-                    <strong>Forfait Découverte · {freeUsed} / 3 factures émises</strong>
+                    <strong>
+                      {pick(
+                        lang,
+                        `Forfait Découverte · ${freeUsed} / 3 factures émises`,
+                        `Discovery Plan · ${freeUsed} / 3 invoices issued`,
+                      )}
+                    </strong>
                     <p>
                       {freeUsed >= 3
-                        ? "Vous avez atteint la limite gratuite. Passez Pro pour émettre sans limite."
-                        : `Il vous reste ${3 - freeUsed} facture${3 - freeUsed > 1 ? "s" : ""} gratuite${3 - freeUsed > 1 ? "s" : ""}.`}
+                        ? pick(
+                            lang,
+                            "Vous avez atteint la limite gratuite. Passez Pro pour émettre sans limite.",
+                            "You have reached the free limit. Upgrade to Pro for unlimited invoices.",
+                          )
+                        : lang === "en"
+                          ? `${3 - freeUsed} free invoice${3 - freeUsed > 1 ? "s" : ""} remaining.`
+                          : `Il vous reste ${3 - freeUsed} facture${3 - freeUsed > 1 ? "s" : ""} gratuite${3 - freeUsed > 1 ? "s" : ""}.`}
                     </p>
                   </div>
                   <div className="quota-actions">
@@ -496,7 +599,7 @@ export default function DashboardWorkspace() {
                       <span style={{ width: `${(freeUsed / 3) * 100}%` }} />
                     </div>
                     <Link href="/choose-plan" className="button primary small-button">
-                      Passer Pro (15 $/mois) →
+                      {pick(lang, "Passer Pro (15 $/mois) →", "Go Pro ($15/mo) →")}
                     </Link>
                   </div>
                 </section>
@@ -505,13 +608,16 @@ export default function DashboardWorkspace() {
                 <section className="overdue-banner" role="status">
                   <div>
                     <strong>
-                      {overdueInvoices.length} facture
-                      {overdueInvoices.length > 1 ? "s" : ""} en retard de
-                      paiement ({money(overdueTotal)})
+                      {lang === "en"
+                        ? `${overdueInvoices.length} overdue invoice${overdueInvoices.length > 1 ? "s" : ""} (${money(overdueTotal)})`
+                        : `${overdueInvoices.length} facture${overdueInvoices.length > 1 ? "s" : ""} en retard de paiement (${money(overdueTotal)})`}
                     </strong>
                     <p>
-                      Cliquez sur « Renvoyer » ou « Envoyer » dans votre
-                      historique pour relancer votre client en 1 clic.
+                      {pick(
+                        lang,
+                        "Cliquez sur « Renvoyer » ou « Envoyer » dans votre historique pour relancer votre client en 1 clic.",
+                        "Click “Resend” or “Send” in your history to follow up with your client in 1 click.",
+                      )}
                     </p>
                   </div>
                   <button
@@ -519,27 +625,43 @@ export default function DashboardWorkspace() {
                     className="button secondary small-button"
                     onClick={() => setStatusFilter("PENDING")}
                   >
-                    Voir en attente ↓
+                    {pick(lang, "Voir en attente ↓", "View pending ↓")}
                   </button>
                 </section>
               )}
-              <section className="metrics" aria-label="Résumé de l’activité">
+              <section
+                className="metrics"
+                aria-label={pick(lang, "Résumé de l’activité", "Activity summary")}
+              >
                 <article className="metric-paid">
-                  <span>Encaissé · toutes périodes</span>
+                  <span>{pick(lang, "Encaissé · toutes périodes", "Collected · all time")}</span>
                   <strong>{money(paid)}</strong>
-                  <small>Factures marquées payées, taxes incluses</small>
+                  <small>
+                    {pick(
+                      lang,
+                      "Factures marquées payées, taxes incluses",
+                      "Invoices marked paid, taxes included",
+                    )}
+                  </small>
                 </article>
                 <article className="metric-pending">
-                  <span>À recevoir</span>
+                  <span>{pick(lang, "À recevoir", "Receivable")}</span>
                   <strong>{money(pending)}</strong>
-                  <small>Factures en attente de paiement</small>
+                  <small>
+                    {pick(
+                      lang,
+                      "Factures en attente de paiement",
+                      "Invoices awaiting payment",
+                    )}
+                  </small>
                 </article>
                 <article>
-                  <span>Dépenses enregistrées</span>
+                  <span>{pick(lang, "Dépenses enregistrées", "Recorded expenses")}</span>
                   <strong>{money(totalExpenses)}</strong>
                   <small>
-                    {expenses.length} dépense{expenses.length > 1 ? "s" : ""}{" "}
-                    dans votre espace
+                    {lang === "en"
+                      ? `${expenses.length} expense${expenses.length > 1 ? "s" : ""} in your workspace`
+                      : `${expenses.length} dépense${expenses.length > 1 ? "s" : ""} dans votre espace`}
                   </small>
                 </article>
               </section>
@@ -547,8 +669,10 @@ export default function DashboardWorkspace() {
                 <section className="panel" id="create-invoice">
                   <div className="panel-heading">
                     <div>
-                      <span className="eyebrow">UN NOUVEAU DOCUMENT</span>
-                      <h2>Créer une facture</h2>
+                      <span className="eyebrow">
+                        {pick(lang, "UN NOUVEAU DOCUMENT", "A NEW DOCUMENT")}
+                      </span>
+                      <h2>{pick(lang, "Créer une facture", "Create an invoice")}</h2>
                     </div>
                     <span className="badge">CAD</span>
                   </div>
@@ -560,14 +684,16 @@ export default function DashboardWorkspace() {
                       <legend>Client</legend>
                       <div className="client-picker">
                         <label>
-                          Destinataire
+                          {pick(lang, "Destinataire", "Bill to")}
                           <select
-                            aria-label="Destinataire"
+                            aria-label={pick(lang, "Destinataire", "Bill to")}
                             required
                             value={clientId}
                             onChange={(e) => setClientId(e.target.value)}
                           >
-                            <option value="">Choisir un client</option>
+                            <option value="">
+                              {pick(lang, "Choisir un client", "Select a client")}
+                            </option>
                             {clients.map((c) => (
                               <option key={c.id} value={c.id}>
                                 {c.name}
@@ -585,21 +711,25 @@ export default function DashboardWorkspace() {
                             setClientDrawerOpen(true);
                           }}
                         >
-                          + Nouveau client
+                          {pick(lang, "+ Nouveau client", "+ New client")}
                         </button>
                       </div>
                     </fieldset>
                     <fieldset className="form-section">
-                      <legend>Prestations</legend>
+                      <legend>{pick(lang, "Prestations", "Line items")}</legend>
                       {lines.map((line, index) => (
                         <div className="invoice-line-editor" key={index}>
                           <div className="line-fields invoice-line-grid">
                             <label>
-                              Service ou produit
+                              {pick(lang, "Service ou produit", "Service or product")}
                               <input
                                 required
                                 maxLength={1000}
-                                placeholder="Ex. Consultation horaire"
+                                placeholder={pick(
+                                  lang,
+                                  "Ex. Consultation horaire",
+                                  "e.g. Hourly consulting",
+                                )}
                                 value={line.description}
                                 onChange={(e) =>
                                   setLines(
@@ -613,7 +743,7 @@ export default function DashboardWorkspace() {
                               />
                             </label>
                             <label>
-                              Quantité
+                              {pick(lang, "Quantité", "Quantity")}
                               <input
                                 type="number"
                                 min="0.001"
@@ -633,7 +763,7 @@ export default function DashboardWorkspace() {
                               />
                             </label>
                             <label>
-                              Prix unit. CAD
+                              {pick(lang, "Prix unit. CAD", "Unit price CAD")}
                               <input
                                 type="number"
                                 min="0"
@@ -677,7 +807,7 @@ export default function DashboardWorkspace() {
                                     )
                                   }
                                 />
-                                {k === 0 ? "TPS" : "TVQ"}
+                                {k === 0 ? pick(lang, "TPS", "GST") : pick(lang, "TVQ", "QST")}
                               </label>
                             ))}
                             {lines.length > 1 && (
@@ -688,7 +818,7 @@ export default function DashboardWorkspace() {
                                   setLines(lines.filter((_, i) => i !== index))
                                 }
                               >
-                                Retirer la ligne
+                                {pick(lang, "Retirer la ligne", "Remove line")}
                               </button>
                             )}
                           </div>
@@ -700,18 +830,18 @@ export default function DashboardWorkspace() {
                         disabled={lines.length >= 100}
                         onClick={() => setLines([...lines, blankLine()])}
                       >
-                        + Ajouter une ligne
+                        {pick(lang, "+ Ajouter une ligne", "+ Add a line")}
                       </button>
                     </fieldset>
                     <fieldset className="form-section document-summary">
-                      <legend>Récapitulatif</legend>
+                      <legend>{pick(lang, "Récapitulatif", "Summary")}</legend>
                       <div className="document-totals">
                         <p>
-                          <span>Sous-total</span>
+                          <span>{pick(lang, "Sous-total", "Subtotal")}</span>
                           <span>{money(preview.amountSubtotal)}</span>
                         </p>
                         <p>
-                          <span>TPS / TVQ</span>
+                          <span>{pick(lang, "TPS / TVQ", "GST / QST")}</span>
                           <span>
                             {money(preview.tpsAmount + preview.tvqAmount)}
                           </span>
@@ -722,15 +852,19 @@ export default function DashboardWorkspace() {
                         </p>
                       </div>
                       <p className="field-help">
-                        Les taxes sont calculées selon les numéros renseignés
-                        dans votre profil et les cases cochées. Une facture
-                        émise est conservée et ne peut pas être supprimée.
+                        {pick(
+                          lang,
+                          "Les taxes sont calculées selon les numéros renseignés dans votre profil et les cases cochées. Une facture émise est conservée et ne peut pas être supprimée.",
+                          "Taxes are calculated from your business profile numbers and checked boxes. Once issued, an invoice is permanent and cannot be deleted.",
+                        )}
                       </p>
                       <button
                         className="button primary"
                         disabled={busy || !clients.length}
                       >
-                        {busy ? "Enregistrement…" : "Émettre la facture →"}
+                        {busy
+                          ? pick(lang, "Enregistrement…", "Saving…")
+                          : pick(lang, "Émettre la facture →", "Issue invoice →")}
                       </button>
                     </fieldset>
                   </form>
@@ -752,13 +886,23 @@ export default function DashboardWorkspace() {
                     setClientId(String(client.id));
                     setMessage(
                       mode === "edit"
-                        ? "Les coordonnées du client ont été mises à jour."
-                        : "Votre client a été ajouté et sélectionné.",
+                        ? pick(
+                            lang,
+                            "Les coordonnées du client ont été mises à jour.",
+                            "Client details updated.",
+                          )
+                        : pick(
+                            lang,
+                            "Votre client a été ajouté et sélectionné.",
+                            "Client added and selected.",
+                          ),
                     );
                   }}
                 />
                 <details className="client-directory">
-                  <summary>Carnet de clients ({clients.length})</summary>
+                  <summary>
+                    {pick(lang, "Carnet de clients", "Client directory")} ({clients.length})
+                  </summary>
                   <div className="client-list">
                     {clients.map((c) => (
                       <div key={c.id}>
@@ -768,7 +912,9 @@ export default function DashboardWorkspace() {
                         <span>
                           <strong>{c.name}</strong>
                           <small>
-                            {c.email || c.company || "Client enregistré"}
+                            {c.email ||
+                              c.company ||
+                              pick(lang, "Client enregistré", "Saved client")}
                           </small>
                         </span>
                         <div className="client-item-actions">
@@ -780,16 +926,20 @@ export default function DashboardWorkspace() {
                               setClientDrawerOpen(true);
                             }}
                           >
-                            Modifier
+                            {pick(lang, "Modifier", "Edit")}
                           </button>
                           <button
                             type="button"
                             className="icon-button"
-                            aria-label={`Supprimer ${c.name}`}
+                            aria-label={`${pick(lang, "Supprimer", "Delete")} ${c.name}`}
                             onClick={() => {
                               if (
                                 confirm(
-                                  "Supprimer ce client ? Les clients liés à des documents sont conservés.",
+                                  pick(
+                                    lang,
+                                    "Supprimer ce client ? Les clients liés à des documents sont conservés.",
+                                    "Delete this client? Clients linked to existing documents are kept.",
+                                  ),
                                 )
                               )
                                 void action(async () => {
@@ -811,13 +961,21 @@ export default function DashboardWorkspace() {
               <section className="panel">
                 <div className="panel-heading">
                   <div>
-                    <span className="eyebrow">VOTRE HISTORIQUE</span>
-                    <h2>Les factures</h2>
+                    <span className="eyebrow">
+                      {pick(lang, "VOTRE HISTORIQUE", "YOUR HISTORY")}
+                    </span>
+                    <h2>{pick(lang, "Les factures", "Invoices")}</h2>
                   </div>
                   <label className="search-field">
-                    <span className="sr-only">Rechercher une facture</span>
+                    <span className="sr-only">
+                      {pick(lang, "Rechercher une facture", "Search an invoice")}
+                    </span>
                     <input
-                      placeholder="Rechercher un client ou un numéro…"
+                      placeholder={pick(
+                        lang,
+                        "Rechercher un client ou un numéro…",
+                        "Search by client or invoice #…",
+                      )}
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                     />
@@ -826,22 +984,47 @@ export default function DashboardWorkspace() {
                 {!invoices.length ? (
                   <div className="empty-state">
                     <span>▤</span>
-                    <h3>Votre première facture vous attend.</h3>
+                    <h3>
+                      {pick(
+                        lang,
+                        "Votre première facture vous attend.",
+                        "Your first invoice awaits.",
+                      )}
+                    </h3>
                     <p>
-                      Ajoutez un client, décrivez votre service et créez votre
-                      premier document.
+                      {pick(
+                        lang,
+                        "Ajoutez un client, décrivez votre service et créez votre premier document.",
+                        "Add a client, describe your service, and issue your first document.",
+                      )}
                     </p>
                   </div>
                 ) : (
                   <>
-                    <div className="status-filters" role="group" aria-label="Filtrer par statut">
+                    <div
+                      className="status-filters"
+                      role="group"
+                      aria-label={pick(lang, "Filtrer par statut", "Filter by status")}
+                    >
                       {(
                         [
-                          ["ALL", `Toutes (${invoices.length})`],
-                          ["ACTIVE", `Actives (${invoices.filter((i) => i.status !== "CANCELED").length})`],
-                          ["PENDING", `En attente (${invoices.filter((i) => i.status === "PENDING").length})`],
-                          ["PAID", `Payées (${invoices.filter((i) => i.status === "PAID").length})`],
-                          ["CANCELED", `Annulées (${invoices.filter((i) => i.status === "CANCELED").length})`],
+                          ["ALL", `${pick(lang, "Toutes", "All")} (${invoices.length})`],
+                          [
+                            "ACTIVE",
+                            `${pick(lang, "Actives", "Active")} (${invoices.filter((i) => i.status !== "CANCELED").length})`,
+                          ],
+                          [
+                            "PENDING",
+                            `${pick(lang, "En attente", "Pending")} (${invoices.filter((i) => i.status === "PENDING").length})`,
+                          ],
+                          [
+                            "PAID",
+                            `${pick(lang, "Payées", "Paid")} (${invoices.filter((i) => i.status === "PAID").length})`,
+                          ],
+                          [
+                            "CANCELED",
+                            `${pick(lang, "Annulées", "Canceled")} (${invoices.filter((i) => i.status === "CANCELED").length})`,
+                          ],
                         ] as const
                       ).map(([id, label]) => (
                         <button
@@ -861,8 +1044,8 @@ export default function DashboardWorkspace() {
                         <tr>
                           <th>Document</th>
                           <th>Client</th>
-                          <th>Montant</th>
-                          <th>Statut</th>
+                          <th>{pick(lang, "Montant", "Amount")}</th>
+                          <th>{pick(lang, "Statut", "Status")}</th>
                           <th>Actions</th>
                         </tr>
                       </thead>
@@ -889,11 +1072,9 @@ export default function DashboardWorkspace() {
                                 <td>
                                   <strong>{i.invoiceNumber}</strong>
                                   <small>
-                                    {new Date(i.createdAt).toLocaleDateString(
-                                      "fr-CA",
-                                    )}
+                                    {formatDate(i.createdAt, lang)}
                                     {dueIso
-                                      ? ` · Éch. ${new Date(`${dueIso}T00:00:00Z`).toLocaleDateString("fr-CA", { timeZone: "UTC" })}`
+                                      ? ` · ${pick(lang, "Éch.", "Due")} ${formatDate(`${dueIso}T00:00:00Z`, lang, true)}`
                                       : ""}
                                   </small>
                                 </td>
@@ -901,10 +1082,8 @@ export default function DashboardWorkspace() {
                                   {i.clientName}
                                   {i.sentAt && (
                                     <small>
-                                      Envoyée le{" "}
-                                      {new Date(i.sentAt).toLocaleDateString(
-                                        "fr-CA",
-                                      )}
+                                      {pick(lang, "Envoyée le", "Sent on")}{" "}
+                                      {formatDate(i.sentAt, lang)}
                                     </small>
                                   )}
                                 </td>
@@ -914,12 +1093,12 @@ export default function DashboardWorkspace() {
                                     className={`status-badge ${overdue ? "past_due" : i.status.toLowerCase()}`}
                                   >
                                     {i.status === "PAID"
-                                      ? "Payée"
+                                      ? pick(lang, "Payée", "Paid")
                                       : i.status === "CANCELED"
-                                        ? "Annulée"
+                                        ? pick(lang, "Annulée", "Canceled")
                                         : overdue
-                                          ? "En retard"
-                                          : "En attente"}
+                                          ? pick(lang, "En retard", "Overdue")
+                                          : pick(lang, "En attente", "Pending")}
                                   </span>
                                 </td>
                                 <td>
@@ -935,14 +1114,14 @@ export default function DashboardWorkspace() {
                                       className="button secondary small-button"
                                       onClick={() => print(i)}
                                     >
-                                      Imprimer
+                                      {pick(lang, "Imprimer", "Print")}
                                     </button>
                                     <button
                                       type="button"
                                       className="button secondary small-button"
                                       onClick={() => duplicateInvoice(i)}
                                     >
-                                      Dupliquer
+                                      {pick(lang, "Dupliquer", "Duplicate")}
                                     </button>
                                     {i.status !== "CANCELED" && (
                                       <button
@@ -951,7 +1130,9 @@ export default function DashboardWorkspace() {
                                         className="button secondary small-button"
                                         onClick={() => void sendInvoice(i)}
                                       >
-                                        {i.sentAt ? "Renvoyer" : "Envoyer"}
+                                        {i.sentAt
+                                          ? pick(lang, "Renvoyer", "Resend")
+                                          : pick(lang, "Envoyer", "Send")}
                                       </button>
                                     )}
                                     {i.status === "PENDING" && (
@@ -964,7 +1145,7 @@ export default function DashboardWorkspace() {
                                             void updateStatus(i, "PAID")
                                           }
                                         >
-                                          Marquer payée
+                                          {pick(lang, "Marquer payée", "Mark paid")}
                                         </button>
                                         <button
                                           type="button"
@@ -974,7 +1155,7 @@ export default function DashboardWorkspace() {
                                             void updateStatus(i, "CANCELED")
                                           }
                                         >
-                                          Annuler
+                                          {pick(lang, "Annuler", "Cancel")}
                                         </button>
                                       </>
                                     )}
@@ -1002,14 +1183,20 @@ export default function DashboardWorkspace() {
           {tab === "calculator" && <TaxCalculator authenticated />}
           {["company", "profile", "settings"].includes(tab) && (
             <section className="panel profile-panel">
-              <span className="eyebrow">L’IDENTITÉ DE VOS DOCUMENTS</span>
-              <h2>Votre entreprise</h2>
+              <span className="eyebrow">
+                {pick(lang, "L’IDENTITÉ DE VOS DOCUMENTS", "DOCUMENT IDENTITY")}
+              </span>
+              <h2>{pick(lang, "Votre entreprise", "Your business")}</h2>
               <p className="muted">
-                Ces informations seront utilisées pour vos prochains documents.
+                {pick(
+                  lang,
+                  "Ces informations seront utilisées pour vos prochains documents.",
+                  "This information will appear on your future documents.",
+                )}
               </p>
               <form className="form-stack" onSubmit={saveProfile}>
                 <label>
-                  Nom de l’entreprise
+                  {pick(lang, "Nom de l’entreprise", "Company name")}
                   <input
                     required
                     maxLength={200}
@@ -1020,7 +1207,7 @@ export default function DashboardWorkspace() {
                   />
                 </label>
                 <label>
-                  Adresse complète
+                  {pick(lang, "Adresse complète", "Full address")}
                   <textarea
                     required
                     maxLength={500}
@@ -1033,7 +1220,7 @@ export default function DashboardWorkspace() {
                 </label>
                 <div className="two-fields">
                   <label>
-                    Numéro de TPS
+                    {pick(lang, "Numéro de TPS", "GST number")}
                     <input
                       placeholder="123456789RT0001"
                       value={profile.tpsNumber || ""}
@@ -1043,7 +1230,7 @@ export default function DashboardWorkspace() {
                     />
                   </label>
                   <label>
-                    Numéro de TVQ
+                    {pick(lang, "Numéro de TVQ", "QST number")}
                     <input
                       placeholder="1234567890TQ0001"
                       value={profile.tvqNumber || ""}
@@ -1054,13 +1241,19 @@ export default function DashboardWorkspace() {
                   </label>
                 </div>
                 <p className="field-help">
-                  Laissez le champ vide si la taxe correspondante ne s’applique
-                  pas à votre entreprise. Faites confirmer votre situation
-                  fiscale au besoin.
+                  {pick(
+                    lang,
+                    "Laissez le champ vide si la taxe correspondante ne s’applique pas à votre entreprise. Faites confirmer votre situation fiscale au besoin.",
+                    "Leave blank if the corresponding tax does not apply to your business. Confirm your tax status if needed.",
+                  )}
                 </p>
                 <div className="two-fields">
                   <label>
-                    Courriel pour Virement Interac (facultatif)
+                    {pick(
+                      lang,
+                      "Courriel pour Virement Interac (facultatif)",
+                      "Interac e-Transfer email (optional)",
+                    )}
                     <input
                       type="email"
                       placeholder="paiements@monentreprise.ca"
@@ -1071,7 +1264,11 @@ export default function DashboardWorkspace() {
                     />
                   </label>
                   <label>
-                    Délai de paiement par défaut (jours)
+                    {pick(
+                      lang,
+                      "Délai de paiement par défaut (jours)",
+                      "Default payment terms (days)",
+                    )}
                     <input
                       type="number"
                       min={0}
@@ -1086,9 +1283,31 @@ export default function DashboardWorkspace() {
                     />
                   </label>
                 </div>
+                <label>
+                  {pick(
+                    lang,
+                    "Langue de l’interface, des PDF et des courriels",
+                    "Interface, PDF, and email language",
+                  )}
+                  <select
+                    value={profile.locale || lang}
+                    onChange={(e) =>
+                      setProfile({
+                        ...profile,
+                        locale: normalizeLang(e.target.value),
+                      })
+                    }
+                  >
+                    <option value="fr">Français (Québec · fr-CA)</option>
+                    <option value="en">English (Canada · en-CA)</option>
+                  </select>
+                </label>
                 <p className="field-help">
-                  Votre courriel Interac s’affichera automatiquement dans les
-                  instructions de paiement sur vos factures imprimées et envoyées.
+                  {pick(
+                    lang,
+                    "Votre courriel Interac s’affichera automatiquement dans les instructions de paiement sur vos factures imprimées et envoyées.",
+                    "Your Interac email automatically appears in payment instructions on printed and emailed invoices.",
+                  )}
                 </p>
                 <CompanyLogoUpload
                   value={profile.companyLogo || ""}
@@ -1103,35 +1322,42 @@ export default function DashboardWorkspace() {
                   className="button primary"
                   disabled={busy || logoReading}
                 >
-                  Enregistrer mon entreprise
+                  {pick(lang, "Enregistrer mon entreprise", "Save my business")}
                 </button>
               </form>
             </section>
           )}
           {["company", "profile", "settings"].includes(tab) && (
             <section className="panel profile-panel danger-zone">
-              <span className="eyebrow">GESTION DU COMPTE · LOI 25</span>
-              <h2>Fermer mon compte</h2>
+              <span className="eyebrow">
+                {pick(lang, "GESTION DU COMPTE · LOI 25", "ACCOUNT MANAGEMENT · LAW 25")}
+              </span>
+              <h2>{pick(lang, "Fermer mon compte", "Close my account")}</h2>
               <p className="muted">
-                Téléchargez d’abord vos exports comptables (Revenu Québec
-                recommande de conserver vos factures 6 ans). La fermeture
-                annule votre abonnement Stripe actif et supprime définitivement
-                vos accès et données hébergées.
+                {pick(
+                  lang,
+                  "Téléchargez d’abord vos exports comptables (Revenu Québec recommande de conserver vos factures 6 ans). La fermeture annule votre abonnement Stripe actif et supprime définitivement vos accès et données hébergées.",
+                  "Download your accounting exports first (Revenu Québec recommends keeping invoices for 6 years). Closing your account cancels any active Stripe subscription and permanently deletes hosted data.",
+                )}
               </p>
               <div className="table-actions" style={{ marginBottom: 18 }}>
                 <a href="/api/export" className="button secondary small-button">
-                  Exporter archive JSON ↓
+                  {pick(lang, "Exporter archive JSON ↓", "Export JSON backup ↓")}
                 </a>
                 <a
                   href="/api/export/csv?type=invoices"
                   className="button secondary small-button"
                 >
-                  Exporter factures CSV ↓
+                  {pick(lang, "Exporter factures CSV ↓", "Export invoices CSV ↓")}
                 </a>
               </div>
               <form className="form-stack" onSubmit={closeAccount}>
                 <label>
-                  Confirmez votre mot de passe actuel
+                  {pick(
+                    lang,
+                    "Confirmez votre mot de passe actuel",
+                    "Confirm your current password",
+                  )}
                   <input
                     type="password"
                     required
@@ -1145,14 +1371,23 @@ export default function DashboardWorkspace() {
                     checked={closeConfirm}
                     onChange={(e) => setCloseConfirm(e.target.checked)}
                   />
-                  Je comprends que cette action est définitive et annule mon
-                  abonnement en cours.
+                  {pick(
+                    lang,
+                    "Je comprends que cette action est définitive et annule mon abonnement en cours.",
+                    "I understand this action is permanent and cancels my active subscription.",
+                  )}
                 </label>
                 <button
                   className="button danger-button"
                   disabled={busy || !closeConfirm || !closePassword}
                 >
-                  {busy ? "Suppression…" : "Fermer définitivement mon compte"}
+                  {busy
+                    ? pick(lang, "Suppression…", "Closing…")
+                    : pick(
+                        lang,
+                        "Fermer définitivement mon compte",
+                        "Permanently close my account",
+                      )}
                 </button>
               </form>
             </section>
@@ -1160,15 +1395,17 @@ export default function DashboardWorkspace() {
           {tab === "expenses" && (
             <>
               <section className="panel">
-                <span className="eyebrow">LES SORTIES DE VOTRE ACTIVITÉ</span>
-                <h2>Enregistrer une dépense</h2>
+                <span className="eyebrow">
+                  {pick(lang, "LES SORTIES DE VOTRE ACTIVITÉ", "BUSINESS EXPENSES")}
+                </span>
+                <h2>{pick(lang, "Enregistrer une dépense", "Record an expense")}</h2>
                 <form onSubmit={addExpense} className="expense-form">
                   <label>
                     Description
                     <input name="description" maxLength={1000} required />
                   </label>
                   <label>
-                    Montant CAD
+                    {pick(lang, "Montant CAD", "Amount CAD")}
                     <input
                       name="amount"
                       type="number"
@@ -1179,23 +1416,25 @@ export default function DashboardWorkspace() {
                     />
                   </label>
                   <label>
-                    Catégorie
+                    {pick(lang, "Catégorie", "Category")}
                     <select name="category">
-                      <option>Général</option>
-                      <option>Matériel</option>
-                      <option>Logiciels</option>
-                      <option>Déplacements</option>
-                      <option>Services professionnels</option>
+                      <option value="Général">{pick(lang, "Général", "General")}</option>
+                      <option value="Matériel">{pick(lang, "Matériel", "Equipment")}</option>
+                      <option value="Logiciels">{pick(lang, "Logiciels", "Software")}</option>
+                      <option value="Déplacements">{pick(lang, "Déplacements", "Travel")}</option>
+                      <option value="Services professionnels">
+                        {pick(lang, "Services professionnels", "Professional services")}
+                      </option>
                     </select>
                   </label>
                   <button disabled={busy} className="button primary">
-                    Enregistrer
+                    {pick(lang, "Enregistrer", "Save")}
                   </button>
                 </form>
               </section>
               <section className="panel">
                 <div className="panel-heading">
-                  <h2>Vos dépenses</h2>
+                  <h2>{pick(lang, "Vos dépenses", "Your expenses")}</h2>
                   <strong>{money(totalExpenses)}</strong>
                 </div>
                 <div className="table-scroll">
@@ -1203,9 +1442,9 @@ export default function DashboardWorkspace() {
                     <thead>
                       <tr>
                         <th>Description</th>
-                        <th>Catégorie</th>
+                        <th>{pick(lang, "Catégorie", "Category")}</th>
                         <th>Date</th>
-                        <th>Montant</th>
+                        <th>{pick(lang, "Montant", "Amount")}</th>
                         <th>Action</th>
                       </tr>
                     </thead>
@@ -1214,9 +1453,7 @@ export default function DashboardWorkspace() {
                         <tr key={e.id}>
                           <td>{e.description}</td>
                           <td>{e.category}</td>
-                          <td>
-                            {new Date(e.createdAt).toLocaleDateString("fr-CA")}
-                          </td>
+                          <td>{formatDate(e.createdAt, lang)}</td>
                           <td>{money(e.amount)}</td>
                           <td>
                             <button
@@ -1225,7 +1462,11 @@ export default function DashboardWorkspace() {
                               onClick={() => {
                                 if (
                                   confirm(
-                                    "Supprimer cette dépense saisie par erreur ?",
+                                    pick(
+                                      lang,
+                                      "Supprimer cette dépense saisie par erreur ?",
+                                      "Delete this mistakenly entered expense?",
+                                    ),
                                   )
                                 )
                                   void action(async () => {
@@ -1236,7 +1477,7 @@ export default function DashboardWorkspace() {
                                   });
                               }}
                             >
-                              Supprimer
+                              {pick(lang, "Supprimer", "Delete")}
                             </button>
                           </td>
                         </tr>
@@ -1245,7 +1486,11 @@ export default function DashboardWorkspace() {
                   </table>
                   {!expenses.length && (
                     <p className="empty-state">
-                      Aucune dépense enregistrée pour le moment.
+                      {pick(
+                        lang,
+                        "Aucune dépense enregistrée pour le moment.",
+                        "No expenses recorded yet.",
+                      )}
                     </p>
                   )}
                 </div>
@@ -1255,20 +1500,29 @@ export default function DashboardWorkspace() {
           {tab === "subscription" && <SubscriptionPanel />}
           {tab === "privacy" && (
             <section className="panel">
-              <h2>Vos données et votre confidentialité</h2>
+              <h2>
+                {pick(
+                  lang,
+                  "Vos données et votre confidentialité",
+                  "Your data and privacy",
+                )}
+              </h2>
               <p>
-                Retrouvez notre politique et téléchargez une copie de vos
-                données.
+                {pick(
+                  lang,
+                  "Retrouvez notre politique et téléchargez une copie de vos données.",
+                  "Review our privacy policy and download a copy of your data.",
+                )}
               </p>
               <div className="table-actions">
                 <Link
                   className="button secondary"
                   href="/politique-de-confidentialite"
                 >
-                  Lire la politique
+                  {pick(lang, "Lire la politique", "Read privacy policy")}
                 </Link>
                 <a href="/api/export" className="button primary">
-                  Exporter mes données
+                  {pick(lang, "Exporter mes données", "Export my data")}
                 </a>
               </div>
             </section>

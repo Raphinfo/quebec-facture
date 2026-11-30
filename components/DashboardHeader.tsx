@@ -1,17 +1,38 @@
+"use client";
+
 import ThemeToggle from "./ThemeToggle";
+import LanguageToggle from "./LanguageToggle";
+import { useLanguage } from "./LanguageProvider";
+import { pick } from "@/lib/i18n";
+
 export default function DashboardHeader({
-  userName = "Entrepreneur",
+  userName,
 }: {
   userName?: string;
 }) {
+  const { lang } = useLanguage();
+  const resolvedName = userName || pick(lang, "Entrepreneur", "Entrepreneur");
   return (
     <header className="workspace-header">
       <div>
-        <span className="eyebrow">VOTRE ESPACE</span>
-        <h1>Bonjour, {userName}.</h1>
-        <p>Retrouvez vos documents et votre activité.</p>
+        <span className="eyebrow">
+          {pick(lang, "VOTRE ESPACE", "YOUR WORKSPACE")}
+        </span>
+        <h1>
+          {pick(lang, `Bonjour, ${resolvedName}.`, `Hello, ${resolvedName}.`)}
+        </h1>
+        <p>
+          {pick(
+            lang,
+            "Retrouvez vos documents et votre activité.",
+            "Access your documents and activity.",
+          )}
+        </p>
       </div>
-      <ThemeToggle />
+      <div className="header-controls">
+        <LanguageToggle />
+        <ThemeToggle />
+      </div>
     </header>
   );
 }

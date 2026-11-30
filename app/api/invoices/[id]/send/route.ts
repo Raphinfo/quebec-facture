@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/session";
 import { apiError } from "@/lib/http";
 import { InputError, escapeHtml } from "@/lib/validation";
 import { rateLimit } from "@/lib/rate-limit";
+import { formatDate, formatMoney, normalizeLang, pick } from "@/lib/i18n";
 import { generateDocumentPdf } from "@/lib/pdf";
 import { issuerSignatureHtml } from "@/lib/email-signature";
 import { Resend } from "resend";
@@ -12,12 +13,6 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ id: string }> };
-
-const money = (v: unknown) =>
-  Number(v ?? 0).toLocaleString("fr-CA", {
-    style: "currency",
-    currency: "CAD",
-  });
 
 export async function POST(_: Request, { params }: Ctx) {
   try {
@@ -34,10 +29,16 @@ export async function POST(_: Request, { params }: Ctx) {
     await rateLimit(`invoice-email:${userId}`, 25, 3600);
 
     const [user] =
-      await sql`SELECT email,"emailVerifiedAt","interacEmail" FROM "User" WHERE id=${userId}`;
+      await sql`SELECT email,"emailVerifiedAt","interacEmail",locale FROM "User" WHERE id=${userId}`;
+    const lang = normalizeLang(user?.locale);
+    const money = (v: unknown) => formatMoney(v, lang, true);
     if (!user?.emailVerifiedAt) {
       throw new InputError(
-        "Vérifiez votre adresse courriel dans votre espace avant d’envoyer des factures.",
+        pick(
+          lang,
+          "Vérifiez votre adresse courriel dans votre espace avant d’envoyer des factures.",
+          "Verify your email address in your workspace before sending invoices.",
+        ),
         403,
       );
     }
@@ -76,14 +77,13 @@ export async function POST(_: Request, { params }: Ctx) {
     }
 
     const items = Array.isArray(inv.items) ? inv.items : [];
-    const issuedDate = new Date(inv.createdAt).toLocaleDateString("fr-CA");
-    const dueLabel = inv.dueDate
-      ? new Date(inv.dueDate).toLocaleDateString("fr-CA", { timeZone: "UTC" })
-      : undefined;
+    const issuedDate = formatDate(inv.createdAt, lang);
+    const dueLabel = inv.dueDate ? formatDate(inv.dueDate, lang, true) : undefined;
     const company = inv.companyName || "Québec Facture";
 
     const pdfBytes = await generateDocumentPdf({
       kind: "Facture",
+      locale: lang,
       number: inv.invoiceNumber,
       date: issuedDate,
       dueDate: dueLabel,
@@ -131,7 +131,7 @@ export async function POST(_: Request, { params }: Ctx) {
         from: process.env.RESEND_FROM_EMAIL,
         to: [inv.clientEmail],
         replyTo: user.email,
-        subject: `Facture ${inv.invoiceNumber} — ${company}`,
+        subject: `${pick(lang, "Facture", "Invoice")} ${inv.invoiceNumber} — ${company}`,
         attachments: [
           {
             filename: `${safeFilename}.pdf`,
@@ -144,35 +144,39 @@ export async function POST(_: Request, { params }: Ctx) {
             <h2 style="margin:0;color:#111827">${escapeHtml(company)}</h2>
             ${inv.companyAddress ? `<p style="margin:4px 0 0;color:#4b5563;font-size:13px">${escapeHtml(inv.companyAddress)}</p>` : ""}
           </div>
-          <p>Bonjour ${escapeHtml(inv.clientName)},</p>
-          <p>Veuillez trouver ci-joint en format <strong>PDF</strong> votre facture <strong>${escapeHtml(inv.invoiceNumber)}</strong> émise le ${issuedDate}${dueLabel ? ` (échéance : <strong>${dueLabel}</strong>)` : ""}, ainsi que son récapitulatif ci-dessous :</p>
+          <p>${pick(lang, "Bonjour", "Hello")} ${escapeHtml(inv.clientName)},</p>
+          <p>${
+            lang === "en"
+              ? `Please find attached in <strong>PDF</strong> format your invoice <strong>${escapeHtml(inv.invoiceNumber)}</strong> issued on ${issuedDate}${dueLabel ? ` (due: <strong>${dueLabel}</strong>)` : ""}, along with its summary below:`
+              : `Veuillez trouver ci-joint en format <strong>PDF</strong> votre facture <strong>${escapeHtml(inv.invoiceNumber)}</strong> émise le ${issuedDate}${dueLabel ? ` (échéance : <strong>${dueLabel}</strong>)` : ""}, ainsi que son récapitulatif ci-dessous :`
+          }</p>
 
           <table style="width:100%;border-collapse:collapse;margin:20px 0;font-size:14px">
             <thead>
               <tr style="background:#f9fafb">
                 <th style="padding:10px 8px;text-align:left;border-bottom:2px solid #e5e7eb">Description</th>
-                <th style="padding:10px 8px;text-align:center;border-bottom:2px solid #e5e7eb">Qté</th>
-                <th style="padding:10px 8px;text-align:right;border-bottom:2px solid #e5e7eb">Montant</th>
+                <th style="padding:10px 8px;text-align:center;border-bottom:2px solid #e5e7eb">${pick(lang, "Qté", "Qty")}</th>
+                <th style="padding:10px 8px;text-align:right;border-bottom:2px solid #e5e7eb">${pick(lang, "Montant", "Amount")}</th>
               </tr>
             </thead>
             <tbody>${lines}</tbody>
           </table>
 
           <div style="text-align:right;margin-bottom:20px">
-            <p style="margin:4px 0;color:#4b5563">Sous-total : ${money(inv.amountSubtotal)}</p>
-            <p style="margin:4px 0;color:#4b5563">TPS : ${money(inv.tpsAmount)}</p>
-            <p style="margin:4px 0;color:#4b5563">TVQ : ${money(inv.tvqAmount)}</p>
+            <p style="margin:4px 0;color:#4b5563">${pick(lang, "Sous-total", "Subtotal")} : ${money(inv.amountSubtotal)}</p>
+            <p style="margin:4px 0;color:#4b5563">${pick(lang, "TPS", "GST")} : ${money(inv.tpsAmount)}</p>
+            <p style="margin:4px 0;color:#4b5563">${pick(lang, "TVQ", "QST")} : ${money(inv.tvqAmount)}</p>
             <h3 style="margin:10px 0 0;color:#1d4ed8">Total CAD : ${money(inv.amountTotal)}</h3>
           </div>
 
           ${
             inv.status === "PAID"
-              ? `<div style="padding:12px 16px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;color:#065f46;font-size:13px"><strong>Statut : Payée</strong> — Merci pour votre règlement.</div>`
+              ? `<div style="padding:12px 16px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;color:#065f46;font-size:13px"><strong>${pick(lang, "Statut : Payée", "Status: Paid")}</strong> — ${pick(lang, "Merci pour votre règlement.", "Thank you for your payment.")}</div>`
               : inv.interacEmail
                 ? `<div style="padding:14px 16px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-size:13px;color:#1e3a8a">
-                    <strong>Instructions de paiement — Virement Interac</strong><br>
-                    Envoyez votre virement à : <strong>${escapeHtml(inv.interacEmail)}</strong><br>
-                    Indiquez le numéro <strong>${escapeHtml(inv.invoiceNumber)}</strong> dans le message du virement.
+                    <strong>${pick(lang, "Instructions de paiement — Virement Interac", "Payment Instructions — Interac e-Transfer")}</strong><br>
+                    ${pick(lang, "Envoyez votre virement à", "Send your transfer to")}: <strong>${escapeHtml(inv.interacEmail)}</strong><br>
+                    ${pick(lang, `Indiquez le numéro <strong>${escapeHtml(inv.invoiceNumber)}</strong> dans le message du virement.`, `Include invoice number <strong>${escapeHtml(inv.invoiceNumber)}</strong> in the transfer message.`)}
                   </div>`
                 : ""
           }
@@ -181,6 +185,7 @@ export async function POST(_: Request, { params }: Ctx) {
             companyName: company,
             companyAddress: inv.companyAddress,
             replyToEmail: user.email,
+            lang,
           })}
         </div>
       `,
@@ -190,7 +195,13 @@ export async function POST(_: Request, { params }: Ctx) {
 
     if (error) {
       return NextResponse.json(
-        { error: "L’envoi du courriel a échoué. Veuillez réessayer." },
+        {
+          error: pick(
+            lang,
+            "L’envoi du courriel a échoué. Veuillez réessayer.",
+            "Email delivery failed. Please try again.",
+          ),
+        },
         { status: 502 },
       );
     }
@@ -199,7 +210,11 @@ export async function POST(_: Request, { params }: Ctx) {
       await sql`UPDATE "Invoice" SET "sentAt"=NOW(),"emailId"=${data?.id || null},"updatedAt"=NOW() WHERE id=${id} AND "userId"=${userId} RETURNING "sentAt"`;
 
     return NextResponse.json({
-      message: `Facture PDF envoyée à ${inv.clientEmail}.`,
+      message: pick(
+        lang,
+        `Facture PDF envoyée à ${inv.clientEmail}.`,
+        `PDF invoice sent to ${inv.clientEmail}.`,
+      ),
       emailId: data?.id,
       sentAt: updated?.sentAt,
     });

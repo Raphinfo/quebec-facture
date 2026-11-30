@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
+import { useLanguage } from "./LanguageProvider";
+import { pick } from "@/lib/i18n";
 
 type Props = {
   value: string;
@@ -16,6 +18,7 @@ export default function CompanyLogoUpload({
   onChange,
   onReadingChange,
 }: Props) {
+  const { lang } = useLanguage();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const chooseButton = useRef<HTMLButtonElement>(null);
@@ -47,22 +50,44 @@ export default function CompanyLogoUpload({
     onReadingChange(false);
     setError("");
     if (files.length !== 1) {
-      setError("Choisissez une seule image pour votre logo.");
+      setError(
+        pick(
+          lang,
+          "Choisissez une seule image pour votre logo.",
+          "Choose a single image for your logo.",
+        ),
+      );
       return;
     }
     const file = files[0];
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
       setError(
-        "Format non pris en charge. Choisissez une image PNG, JPEG ou WebP.",
+        pick(
+          lang,
+          "Format non pris en charge. Choisissez une image PNG, JPEG ou WebP.",
+          "Unsupported format. Choose a PNG, JPEG, or WebP image.",
+        ),
       );
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
-      setError("Cette image dépasse 2 Mo. Choisissez un fichier plus léger.");
+      setError(
+        pick(
+          lang,
+          "Cette image dépasse 2 Mo. Choisissez un fichier plus léger.",
+          "This image exceeds 2 MB. Choose a smaller file.",
+        ),
+      );
       return;
     }
     if (!file.size) {
-      setError("Ce fichier est vide. Choisissez une autre image.");
+      setError(
+        pick(
+          lang,
+          "Ce fichier est vide. Choisissez une autre image.",
+          "This file is empty. Choose another image.",
+        ),
+      );
       return;
     }
     setReading(true);
@@ -75,10 +100,15 @@ export default function CompanyLogoUpload({
         current.onerror = () =>
           reject(
             new Error(
-              "Impossible de lire cette image. Réessayez avec un autre fichier.",
+              pick(
+                lang,
+                "Impossible de lire cette image. Réessayez avec un autre fichier.",
+                "Unable to read this image. Try another file.",
+              ),
             ),
           );
-        current.onabort = () => reject(new Error("Lecture annulée."));
+        current.onabort = () =>
+          reject(new Error(pick(lang, "Lecture annulée.", "Reading aborted.")));
         current.readAsDataURL(file);
       });
       const preview = new Image();
@@ -87,7 +117,11 @@ export default function CompanyLogoUpload({
         await preview.decode();
       } catch {
         throw new Error(
-          "Cette image est illisible ou endommagée. Choisissez un autre fichier.",
+          pick(
+            lang,
+            "Cette image est illisible ou endommagée. Choisissez un autre fichier.",
+            "This image is unreadable or corrupted. Choose another file.",
+          ),
         );
       }
       if (version !== sequence.current) return;
@@ -98,7 +132,7 @@ export default function CompanyLogoUpload({
         setError(
           cause instanceof Error
             ? cause.message
-            : "Impossible de lire cette image.",
+            : pick(lang, "Impossible de lire cette image.", "Unable to read this image."),
         );
     } finally {
       if (version === sequence.current) {
@@ -123,7 +157,7 @@ export default function CompanyLogoUpload({
   return (
     <section className="company-logo" aria-labelledby={`${id}-label`}>
       <label id={`${id}-label`} htmlFor={id}>
-        Logo de l’entreprise
+        {pick(lang, "Logo de l’entreprise", "Company logo")}
       </label>
       <div
         className={`logo-import ${dragging ? "is-dragging" : ""} ${error ? "has-error" : ""}`}
@@ -159,7 +193,10 @@ export default function CompanyLogoUpload({
           <div className="logo-preview">
             {/* A data URL must stay unchanged: the same image is stored and printed. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={value} alt="Aperçu du logo de l’entreprise" />
+            <img
+              src={value}
+              alt={pick(lang, "Aperçu du logo de l’entreprise", "Company logo preview")}
+            />
           </div>
         ) : (
           <div className="logo-placeholder" aria-hidden="true">
@@ -182,22 +219,30 @@ export default function CompanyLogoUpload({
               ? selected?.value === value
                 ? selected.name
                 : dirty
-                  ? "Aperçu du logo sélectionné"
-                  : "Logo enregistré"
-              : "Ajoutez votre logo"}
+                  ? pick(lang, "Aperçu du logo sélectionné", "Selected logo preview")
+                  : pick(lang, "Logo enregistré", "Saved logo")
+              : pick(lang, "Ajoutez votre logo", "Add your logo")}
           </strong>
           {value && selected?.value !== value && (
             <span className="field-help">
               {dirty
-                ? "Le nom du fichier n’est plus disponible."
-                : "Le nom d’origine n’est pas conservé."}
+                ? pick(
+                    lang,
+                    "Le nom du fichier n’est plus disponible.",
+                    "File name is no longer available.",
+                  )
+                : pick(
+                    lang,
+                    "Le nom d’origine n’est pas conservé.",
+                    "The original filename is not kept.",
+                  )}
             </span>
           )}
           <p id={`${id}-help`} className="field-help">
-            PNG, JPEG ou WebP · 2 Mo maximum.
+            {pick(lang, "PNG, JPEG ou WebP · 2 Mo maximum.", "PNG, JPEG or WebP · 2 MB max.")}
             <span className="logo-drop-help">
               {" "}
-              Glissez-déposez une image ici.
+              {pick(lang, "Glissez-déposez une image ici.", "Drag and drop an image here.")}
             </span>
           </p>
           <div className="logo-actions">
@@ -208,7 +253,9 @@ export default function CompanyLogoUpload({
               disabled={disabled}
               onClick={() => input.current?.click()}
             >
-              {value ? "Remplacer" : "Choisir une image"}
+              {value
+                ? pick(lang, "Remplacer", "Replace")
+                : pick(lang, "Choisir une image", "Choose an image")}
             </button>
             {value && (
               <button
@@ -217,7 +264,7 @@ export default function CompanyLogoUpload({
                 disabled={disabled}
                 onClick={remove}
               >
-                Retirer
+                {pick(lang, "Retirer", "Remove")}
               </button>
             )}
           </div>
@@ -229,14 +276,30 @@ export default function CompanyLogoUpload({
         role="status"
       >
         {reading
-          ? "Lecture de l’image…"
+          ? pick(lang, "Lecture de l’image…", "Reading image…")
           : dirty
             ? value
-              ? "Aperçu local — enregistrez votre entreprise pour conserver ce logo."
-              : "Retrait non enregistré — enregistrez votre entreprise pour le confirmer."
+              ? pick(
+                  lang,
+                  "Aperçu local — enregistrez votre entreprise pour conserver ce logo.",
+                  "Local preview — save your business profile to keep this logo.",
+                )
+              : pick(
+                  lang,
+                  "Retrait non enregistré — enregistrez votre entreprise pour le confirmer.",
+                  "Removal unsaved — save your business profile to confirm.",
+                )
             : value
-              ? "✓ Logo enregistré dans votre profil."
-              : "Le logo sera enregistré avec le bouton « Enregistrer mon entreprise »."}
+              ? pick(
+                  lang,
+                  "✓ Logo enregistré dans votre profil.",
+                  "✓ Logo saved to your profile.",
+                )
+              : pick(
+                  lang,
+                  "Le logo sera enregistré avec le bouton « Enregistrer mon entreprise ».",
+                  "The logo is saved when you click “Save my business”.",
+                )}
       </p>
       {error && (
         <p id={`${id}-error`} role="alert" className="notice error logo-error">

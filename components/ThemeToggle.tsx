@@ -1,6 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useLanguage } from "./LanguageProvider";
+import { pick } from "@/lib/i18n";
+
 export default function ThemeToggle() {
+  const { lang } = useLanguage();
   const [theme, setTheme] = useState("system");
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -32,11 +36,13 @@ export default function ThemeToggle() {
   }
   return (
     <label className="theme-select">
-      <span className="sr-only">Thème d’affichage</span>
+      <span className="sr-only">
+        {pick(lang, "Thème d’affichage", "Display theme")}
+      </span>
       <select value={theme} onChange={(e) => change(e.target.value)}>
-        <option value="system">Système</option>
-        <option value="light">Clair</option>
-        <option value="dark">Sombre</option>
+        <option value="system">{pick(lang, "Système", "System")}</option>
+        <option value="light">{pick(lang, "Clair", "Light")}</option>
+        <option value="dark">{pick(lang, "Sombre", "Dark")}</option>
       </select>
     </label>
   );

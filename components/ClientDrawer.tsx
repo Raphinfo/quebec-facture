@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useLanguage } from "./LanguageProvider";
+import { pick } from "@/lib/i18n";
 
 export type CreatedClient = {
   id: number;
@@ -24,6 +26,7 @@ export default function ClientDrawer({
   onClose,
   onCreated,
 }: Props) {
+  const { lang } = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const firstField = useRef<HTMLInputElement>(null);
@@ -67,10 +70,17 @@ export default function ClientDrawer({
       );
       const result = await response.json();
       if (!response.ok)
-        throw new Error(result.error || "Impossible d’enregistrer ce client.");
+        throw new Error(
+          result.error ||
+            pick(lang, "Impossible d’enregistrer ce client.", "Unable to save this client."),
+        );
       if (!Number.isInteger(result.client?.id))
         throw new Error(
-          "Le client a été enregistré, mais sa sélection a échoué. Rechargez la liste avant de réessayer.",
+          pick(
+            lang,
+            "Le client a été enregistré, mais sa sélection a échoué. Rechargez la liste avant de réessayer.",
+            "The client was saved, but selection failed. Reload the list before trying again.",
+          ),
         );
       onCreated(result.client, isEditing ? "edit" : "create");
       form.current?.reset();
@@ -79,7 +89,7 @@ export default function ClientDrawer({
       setError(
         cause instanceof Error
           ? cause.message
-          : "Impossible d’enregistrer ce client.",
+          : pick(lang, "Impossible d’enregistrer ce client.", "Unable to save this client."),
       );
       requestAnimationFrame(() => errorMessage.current?.focus());
     } finally {
@@ -136,18 +146,28 @@ export default function ClientDrawer({
       <header className="drawer-header">
         <div>
           <h2 id="new-client-title">
-            {isEditing ? "Modifier le client" : "Nouveau client"}
+            {isEditing
+              ? pick(lang, "Modifier le client", "Edit client")
+              : pick(lang, "Nouveau client", "New client")}
           </h2>
           <p id="new-client-help">
             {isEditing
-              ? "Les documents déjà émis conservent leurs informations d’origine."
-              : "Il sera sélectionné dans votre facture après l’enregistrement."}
+              ? pick(
+                  lang,
+                  "Les documents déjà émis conservent leurs informations d’origine.",
+                  "Previously issued documents keep their original client snapshot.",
+                )
+              : pick(
+                  lang,
+                  "Il sera sélectionné dans votre facture après l’enregistrement.",
+                  "It will be selected in your invoice after saving.",
+                )}
           </p>
         </div>
         <button
           type="button"
           className="icon-button"
-          aria-label="Fermer le panneau client"
+          aria-label={pick(lang, "Fermer le panneau client", "Close client panel")}
           disabled={busy}
           onClick={close}
         >
@@ -172,7 +192,7 @@ export default function ClientDrawer({
           </p>
         )}
         <label>
-          Nom du client
+          {pick(lang, "Nom du client", "Client name")}
           <input
             ref={firstField}
             name="name"
@@ -183,7 +203,7 @@ export default function ClientDrawer({
           />
         </label>
         <label>
-          Entreprise (facultatif)
+          {pick(lang, "Entreprise (facultatif)", "Company (optional)")}
           <input
             name="company"
             maxLength={200}
@@ -192,7 +212,7 @@ export default function ClientDrawer({
           />
         </label>
         <label>
-          Courriel
+          {pick(lang, "Courriel", "Email")}
           <input
             name="email"
             type="email"
@@ -202,7 +222,7 @@ export default function ClientDrawer({
           />
         </label>
         <label>
-          Adresse
+          {pick(lang, "Adresse", "Address")}
           <input
             name="address"
             maxLength={500}
@@ -212,11 +232,11 @@ export default function ClientDrawer({
         </label>
         <div className="two-fields">
           <label>
-            NEQ (facultatif)
+            {pick(lang, "NEQ (facultatif)", "NEQ (optional)")}
             <input name="neq" maxLength={20} defaultValue={client?.neq || ""} />
           </label>
           <label>
-            Téléphone
+            {pick(lang, "Téléphone", "Phone")}
             <input
               name="phone"
               type="tel"
@@ -233,14 +253,14 @@ export default function ClientDrawer({
             disabled={busy}
             onClick={close}
           >
-            Annuler
+            {pick(lang, "Annuler", "Cancel")}
           </button>
           <button className="button primary" disabled={busy}>
             {busy
-              ? "Enregistrement…"
+              ? pick(lang, "Enregistrement…", "Saving…")
               : isEditing
-                ? "Enregistrer les modifications"
-                : "Ajouter le client"}
+                ? pick(lang, "Enregistrer les modifications", "Save changes")
+                : pick(lang, "Ajouter le client", "Add client")}
           </button>
         </footer>
       </form>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/session";
+import { LANG_COOKIE, normalizeLang } from "@/lib/i18n";
 import { apiError, readJson } from "@/lib/http";
 import { InputError, text, safeLogo, emailAddress } from "@/lib/validation";
 
@@ -8,7 +9,7 @@ export async function GET() {
   try {
     const userId = await requireUser();
     const rows =
-      await getDb()`SELECT id,email,"emailVerifiedAt","companyName","companyAddress","tpsNumber","tvqNumber","companyLogo","interacEmail","paymentTermsDays","invoicesIssued",plan,"subscriptionStatus" FROM "User" WHERE id=${userId}`;
+      await getDb()`SELECT id,email,"emailVerifiedAt","companyName","companyAddress","tpsNumber","tvqNumber","companyLogo","interacEmail","paymentTermsDays",locale,"invoicesIssued",plan,"subscriptionStatus" FROM "User" WHERE id=${userId}`;
     if (!rows[0]) throw new InputError("Session invalide.", 401);
     return NextResponse.json(rows[0]);
   } catch (error) {
@@ -42,8 +43,27 @@ export async function PUT(request: Request) {
         "Le délai de paiement doit être compris entre 0 et 365 jours.",
       );
     const logo = safeLogo(body.companyLogo);
-    await getDb()`UPDATE "User" SET "companyName"=${name},"companyAddress"=${address},"tpsNumber"=${tps},"tvqNumber"=${tvq},"companyLogo"=${logo},"interacEmail"=${interacEmail},"paymentTermsDays"=${rawTerms} WHERE id=${userId}`;
-    return NextResponse.json({ message: "Profil enregistré." });
+    const locale = body.locale !== undefined ? normalizeLang(body.locale) : null;
+    if (locale) {
+      await getDb()`UPDATE "User" SET "companyName"=${name},"companyAddress"=${address},"tpsNumber"=${tps},"tvqNumber"=${tvq},"companyLogo"=${logo},"interacEmail"=${interacEmail},"paymentTermsDays"=${rawTerms},locale=${locale} WHERE id=${userId}`;
+    } else {
+      await getDb()`UPDATE "User" SET "companyName"=${name},"companyAddress"=${address},"tpsNumber"=${tps},"tvqNumber"=${tvq},"companyLogo"=${logo},"interacEmail"=${interacEmail},"paymentTermsDays"=${rawTerms} WHERE id=${userId}`;
+    }
+    const response = NextResponse.json({
+      message:
+        locale === "en" ? "Profile saved." : "Profil enregistré.",
+      ...(locale ? { locale } : {}),
+    });
+    if (locale) {
+      response.cookies.set(LANG_COOKIE, locale, {
+        httpOnly: false,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 365,
+      });
+    }
+    return response;
   } catch (error) {
     return apiError(error);
   }

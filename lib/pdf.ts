@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { formatMoney, pick, type Lang } from "./i18n";
 import { safeLogo } from "./validation";
 
 export type PdfDocumentItem = {
@@ -11,6 +12,7 @@ export type PdfDocumentItem = {
 
 export type PdfDocumentInput = {
   kind: "Facture" | "Soumission";
+  locale?: Lang;
   number: string;
   date: string;
   dueDate?: string;
@@ -112,19 +114,20 @@ function wrapLines(
   return lines.length ? lines : [""];
 }
 
-function fmtMoney(n: number, font: PDFFont): string {
-  const formatted = Number(n ?? 0).toLocaleString("fr-CA", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  return normalizePdfText(`${formatted} $`, font);
+function fmtMoney(n: number, font: PDFFont, lang: Lang = "fr"): string {
+  return normalizePdfText(formatMoney(n, lang), font);
 }
 
 export async function generateDocumentPdf(
   doc: PdfDocumentInput,
 ): Promise<Uint8Array> {
+  const lang: Lang = doc.locale === "en" ? "en" : "fr";
+  const kindTitle =
+    doc.kind === "Soumission"
+      ? pick(lang, "Soumission", "Quote")
+      : pick(lang, "Facture", "Invoice");
   const pdf = await PDFDocument.create();
-  pdf.setTitle(`${doc.kind} ${doc.number}`);
+  pdf.setTitle(`${kindTitle} ${doc.number}`);
   pdf.setCreator("Québec Facture");
 
   const fontRegular = await pdf.embedFont(StandardFonts.Helvetica);
@@ -197,7 +200,7 @@ export async function generateDocumentPdf(
   const headerTop = y;
   let leftY = headerTop - logoHeight;
 
-  page.drawText(normalizePdfText(doc.kind.toUpperCase(), fontBold), {
+  page.drawText(normalizePdfText(kindTitle.toUpperCase(), fontBold), {
     x: margin,
     y: leftY - 20,
     size: 22,
@@ -215,20 +218,26 @@ export async function generateDocumentPdf(
   });
   leftY -= 15;
 
-  page.drawText(normalizePdfText(`Date d'émission : ${doc.date}`, fontRegular), {
-    x: margin,
-    y: leftY,
-    size: 9.5,
-    font: fontRegular,
-    color: colors.muted,
-  });
+  page.drawText(
+    normalizePdfText(
+      `${pick(lang, "Date d'émission", "Issue date")} : ${doc.date}`,
+      fontRegular,
+    ),
+    {
+      x: margin,
+      y: leftY,
+      size: 9.5,
+      font: fontRegular,
+      color: colors.muted,
+    },
+  );
   leftY -= 14;
 
   if (doc.dueDate) {
     const dueLabel =
       doc.kind === "Soumission"
-        ? `Valide jusqu'au : ${doc.dueDate}`
-        : `Échéance : ${doc.dueDate}`;
+        ? `${pick(lang, "Valide jusqu'au", "Valid until")} : ${doc.dueDate}`
+        : `${pick(lang, "Échéance", "Due date")} : ${doc.dueDate}`;
     page.drawText(normalizePdfText(dueLabel, fontRegular), {
       x: margin,
       y: leftY,
@@ -247,7 +256,7 @@ export async function generateDocumentPdf(
       height: 18,
       color: colors.successSoft,
     });
-    page.drawText("PAYEE", {
+    page.drawText(pick(lang, "PAYEE", "PAID"), {
       x: margin + 10,
       y: leftY - 1,
       size: 9,
@@ -283,8 +292,10 @@ export async function generateDocumentPdf(
       drawRightLine(l, fontRegular, 9.5);
     }
   }
-  if (doc.tpsNumber) drawRightLine(`TPS : ${doc.tpsNumber}`, fontRegular, 9);
-  if (doc.tvqNumber) drawRightLine(`TVQ : ${doc.tvqNumber}`, fontRegular, 9);
+  if (doc.tpsNumber)
+    drawRightLine(`${pick(lang, "TPS", "GST")} : ${doc.tpsNumber}`, fontRegular, 9);
+  if (doc.tvqNumber)
+    drawRightLine(`${pick(lang, "TVQ", "QST")} : ${doc.tvqNumber}`, fontRegular, 9);
 
   y = Math.min(leftY, rightY) - 18;
 
@@ -315,7 +326,7 @@ export async function generateDocumentPdf(
     borderColor: colors.border,
     borderWidth: 1,
   });
-  page.drawText("DESTINATAIRE", {
+  page.drawText(pick(lang, "DESTINATAIRE", "BILL TO"), {
     x: margin + 14,
     y: y - 16,
     size: 8,
@@ -362,7 +373,7 @@ export async function generateDocumentPdf(
       font: fontBold,
       color: colors.muted,
     });
-    const qtyLbl = "QTE";
+    const qtyLbl = pick(lang, "QTE", "QTY");
     page.drawText(qtyLbl, {
       x: colQtyRight - fontBold.widthOfTextAtSize(qtyLbl, 8.5),
       y: y - 16,
@@ -370,7 +381,7 @@ export async function generateDocumentPdf(
       font: fontBold,
       color: colors.muted,
     });
-    const unitLbl = "PRIX";
+    const unitLbl = pick(lang, "PRIX", "PRICE");
     page.drawText(unitLbl, {
       x: colUnitRight - fontBold.widthOfTextAtSize(unitLbl, 8.5),
       y: y - 16,
@@ -378,7 +389,7 @@ export async function generateDocumentPdf(
       font: fontBold,
       color: colors.muted,
     });
-    const amtLbl = "MONTANT CAD";
+    const amtLbl = pick(lang, "MONTANT CAD", "AMOUNT CAD");
     page.drawText(amtLbl, {
       x: colAmtRight - fontBold.widthOfTextAtSize(amtLbl, 8.5),
       y: y - 16,
@@ -418,8 +429,8 @@ export async function generateDocumentPdf(
     const unit = Number(item.unitPrice ?? (qty > 0 ? amount / qty : amount));
 
     const qtyText = normalizePdfText(String(qty), fontRegular);
-    const unitText = fmtMoney(unit, fontRegular);
-    const amtText = fmtMoney(amount, fontBold);
+    const unitText = fmtMoney(unit, fontRegular, lang);
+    const amtText = fmtMoney(amount, fontBold, lang);
 
     page.drawText(qtyText, {
       x: colQtyRight - fontRegular.widthOfTextAtSize(qtyText, 10),
@@ -479,9 +490,9 @@ export async function generateDocumentPdf(
     y -= 18;
   };
 
-  drawTotalRow("Sous-total", fmtMoney(doc.subtotal, fontRegular));
-  drawTotalRow("TPS (5 %)", fmtMoney(doc.tps, fontRegular));
-  drawTotalRow("TVQ (9,975 %)", fmtMoney(doc.tvq, fontRegular));
+  drawTotalRow(pick(lang, "Sous-total", "Subtotal"), fmtMoney(doc.subtotal, fontRegular, lang));
+  drawTotalRow(pick(lang, "TPS (5 %)", "GST (5%)"), fmtMoney(doc.tps, fontRegular, lang));
+  drawTotalRow(pick(lang, "TVQ (9,975 %)", "QST (9.975%)"), fmtMoney(doc.tvq, fontRegular, lang));
 
   page.drawRectangle({
     x: totalsX,
@@ -493,7 +504,7 @@ export async function generateDocumentPdf(
     borderWidth: 0.8,
   });
   y += 2;
-  drawTotalRow("Total CAD", fmtMoney(doc.total, fontBold), true);
+  drawTotalRow("Total CAD", fmtMoney(doc.total, fontBold, lang), true);
   y -= 12;
 
   // Instructions Virement Interac
@@ -509,16 +520,28 @@ export async function generateDocumentPdf(
       borderColor: colors.border,
       borderWidth: 1,
     });
-    page.drawText(normalizePdfText("Paiement par Virement Interac", fontBold), {
-      x: margin + 12,
-      y: y - 18,
-      size: 10,
-      font: fontBold,
-      color: colors.primary,
-    });
     page.drawText(
       normalizePdfText(
-        `Courriel : ${doc.interacEmail}   |   Référence à indiquer : ${doc.number}`,
+        pick(
+          lang,
+          "Paiement par Virement Interac",
+          "Payment via Interac e-Transfer",
+        ),
+        fontBold,
+      ),
+      {
+        x: margin + 12,
+        y: y - 18,
+        size: 10,
+        font: fontBold,
+        color: colors.primary,
+      },
+    );
+    page.drawText(
+      normalizePdfText(
+        lang === "en"
+          ? `Email: ${doc.interacEmail}   |   Reference: ${doc.number}`
+          : `Courriel : ${doc.interacEmail}   |   Référence à indiquer : ${doc.number}`,
         fontRegular,
       ),
       {

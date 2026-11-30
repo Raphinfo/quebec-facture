@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/session";
 import { apiError, readJson } from "@/lib/http";
 import { InputError, text, emailAddress, escapeHtml } from "@/lib/validation";
 import { rateLimit } from "@/lib/rate-limit";
+import { normalizeLang, pick } from "@/lib/i18n";
 import { brandSignatureHtml, buildBrandEmailHtml } from "@/lib/email-signature";
 import { Resend } from "resend";
 
@@ -54,18 +55,28 @@ export async function POST(request: Request) {
     // Accusé de réception automatique envoyé uniquement au courriel du compte authentifié.
     try {
       const [account] =
-        await getDb()`SELECT email FROM "User" WHERE id=${userId}`;
+        await getDb()`SELECT email,locale FROM "User" WHERE id=${userId}`;
+      const lang = normalizeLang(account?.locale);
       if (account?.email) {
         await resend.emails.send({
           from: process.env.RESEND_FROM_EMAIL,
           to: account.email,
           replyTo: process.env.SUPPORT_EMAIL,
-          subject: "Confirmation de réception — Support Québec Facture",
+          subject: pick(
+            lang,
+            "Confirmation de réception — Support Québec Facture",
+            "Message Received — Québec Facture Support",
+          ),
           html: buildBrandEmailHtml({
-            eyebrow: "SUPPORT QUÉBEC FACTURE",
-            title: "Nous avons bien reçu votre message.",
-            bodyHtml: `<p>Bonjour ${escapeHtml(name)},</p>
-              <p>Merci d’avoir contacté Québec Facture. Votre demande a bien été transmise à notre équipe de support qui vous répondra dans les meilleurs délais.</p>`,
+            eyebrow: pick(lang, "SUPPORT QUÉBEC FACTURE", "QUÉBEC FACTURE SUPPORT"),
+            title: pick(
+              lang,
+              "Nous avons bien reçu votre message.",
+              "We have received your message.",
+            ),
+            bodyHtml: `<p>${pick(lang, "Bonjour", "Hello")} ${escapeHtml(name)},</p>
+              <p>${pick(lang, "Merci d’avoir contacté Québec Facture. Votre demande a bien été transmise à notre équipe de support qui vous répondra dans les meilleurs délais.", "Thank you for contacting Québec Facture. Your request has been forwarded to our support team and we will reply as soon as possible.")}</p>`,
+            lang,
           }),
         });
       }

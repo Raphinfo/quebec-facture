@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useLanguage } from "./LanguageProvider";
+import { formatDate, pick } from "@/lib/i18n";
+
 type Info = {
   plan: string;
   subscriptionStatus: string;
@@ -9,10 +12,13 @@ type Info = {
   cancelAtPeriodEnd: boolean;
   stripeCustomerId: string | null;
 };
+
 export default function SubscriptionPanel() {
+  const { lang } = useLanguage();
   const [info, setInfo] = useState<Info | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+
   useEffect(() => {
     fetch("/api/stripe/subscription")
       .then(async (r) => {
@@ -22,6 +28,7 @@ export default function SubscriptionPanel() {
       })
       .catch((e) => setError(e.message));
   }, []);
+
   async function portal() {
     setBusy(true);
     setError("");
@@ -31,28 +38,40 @@ export default function SubscriptionPanel() {
       if (!r.ok) throw new Error(d.error);
       window.location.assign(d.url);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Service indisponible.");
+      setError(
+        e instanceof Error
+          ? e.message
+          : pick(lang, "Service indisponible.", "Service unavailable."),
+      );
     } finally {
       setBusy(false);
     }
   }
+
   const labels: Record<string, string> = {
-    ACTIVE: "Actif",
-    TRIALING: "Essai en cours",
-    PAST_DUE: "Paiement à régulariser",
-    CANCELED: "Terminé",
+    ACTIVE: pick(lang, "Actif", "Active"),
+    TRIALING: pick(lang, "Essai en cours", "Trialing"),
+    PAST_DUE: pick(lang, "Paiement à régulariser", "Past due"),
+    CANCELED: pick(lang, "Terminé", "Canceled"),
   };
+
   return (
     <section className="panel profile-panel">
-      <span className="eyebrow">VOTRE ABONNEMENT</span>
-      <h2>{info?.plan === "PRO" ? "Professionnel" : "Découverte"}</h2>
+      <span className="eyebrow">
+        {pick(lang, "VOTRE ABONNEMENT", "YOUR SUBSCRIPTION")}
+      </span>
+      <h2>
+        {info?.plan === "PRO"
+          ? pick(lang, "Professionnel", "Professional")
+          : pick(lang, "Découverte", "Discovery")}
+      </h2>
       {error && (
         <p role="alert" className="notice error">
           {error}
         </p>
       )}
       {!info && !error ? (
-        <p>Chargement…</p>
+        <p>{pick(lang, "Chargement…", "Loading…")}</p>
       ) : (
         info && (
           <>
@@ -63,21 +82,29 @@ export default function SubscriptionPanel() {
             </span>
             <p>
               {info.plan === "PRO"
-                ? "Émettez des factures sans limite tant que votre abonnement est actif."
-                : "Votre forfait gratuit comprend trois factures émises au total."}
+                ? pick(
+                    lang,
+                    "Émettez des factures sans limite tant que votre abonnement est actif.",
+                    "Issue unlimited invoices while your subscription is active.",
+                  )
+                : pick(
+                    lang,
+                    "Votre forfait gratuit comprend trois factures émises au total.",
+                    "Your free plan includes three issued invoices total.",
+                  )}
             </p>
             {info.trialEnd && (
               <p>
-                Fin de l’essai :{" "}
-                {new Date(info.trialEnd).toLocaleDateString("fr-CA")}
+                {pick(lang, "Fin de l’essai :", "Trial ends:")}{" "}
+                {formatDate(info.trialEnd, lang)}
               </p>
             )}
             {info.currentPeriodEnd && (
               <p>
                 {info.cancelAtPeriodEnd
-                  ? "Fin prévue de l’abonnement"
-                  : "Fin de la période en cours"}{" "}
-                : {new Date(info.currentPeriodEnd).toLocaleDateString("fr-CA")}
+                  ? pick(lang, "Fin prévue de l’abonnement", "Scheduled end date")
+                  : pick(lang, "Fin de la période en cours", "Current period ends")}{" "}
+                : {formatDate(info.currentPeriodEnd, lang)}
               </p>
             )}
             <div className="table-actions">
@@ -87,19 +114,23 @@ export default function SubscriptionPanel() {
                   disabled={busy}
                   onClick={() => void portal()}
                 >
-                  {busy ? "Ouverture…" : "Gérer dans Stripe ↗"}
+                  {busy
+                    ? pick(lang, "Ouverture…", "Opening…")
+                    : pick(lang, "Gérer dans Stripe ↗", "Manage in Stripe ↗")}
                 </button>
               )}
               {info.plan !== "PRO" && (
                 <Link className="button secondary" href="/choose-plan">
-                  Voir les forfaits
+                  {pick(lang, "Voir les forfaits", "View plans")}
                 </Link>
               )}
             </div>
             <p className="field-help">
-              Après un paiement, la confirmation peut prendre quelques instants.
-              Rechargez la page si nécessaire. L’export de vos documents reste
-              disponible.
+              {pick(
+                lang,
+                "Après un paiement, la confirmation peut prendre quelques instants. Rechargez la page si nécessaire. L’export de vos documents reste disponible.",
+                "After a payment, confirmation may take a few moments. Reload the page if needed. Document exports remain available.",
+              )}
             </p>
           </>
         )

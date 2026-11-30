@@ -37,6 +37,7 @@ model User {
   companyLogo String?
   interacEmail String?
   paymentTermsDays Int @default(30)
+  locale String @default("fr")
   emailVerifiedAt DateTime?
   createdAt DateTime @default(now())
   subscriptionStatus SubscriptionStatus @default(ACTIVE)

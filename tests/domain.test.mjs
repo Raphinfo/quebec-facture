@@ -149,3 +149,35 @@ test("le générateur PDF produit un document valide avec accents, Interac et ca
   assert.ok(bytes.length > 1000);
   assert.equal(Buffer.from(bytes.slice(0, 5)).toString("ascii"), "%PDF-");
 });
+
+const {
+  default: { normalizeLang, formatMoney },
+} = await import(
+  pathToFileURL(path.join(process.env.QF_TEST_BUILD, "i18n.js")).href
+);
+
+test("i18n helpers et génération PDF en anglais produisent un document valide", async () => {
+  assert.equal(normalizeLang("en-CA"), "en");
+  assert.equal(normalizeLang("fr-CA"), "fr");
+  assert.equal(normalizeLang("unknown"), "fr");
+  assert.match(formatMoney(1200, "en", false), /1,200\.00/);
+  const bytes = await generateDocumentPdf({
+    kind: "Facture",
+    locale: "en",
+    number: "FAC-2026-000002",
+    date: "2026-11-30",
+    dueDate: "2026-12-30",
+    status: "PAID",
+    companyName: "North Studio Inc.",
+    tpsNumber: "123456789RT0001",
+    tvqNumber: "1234567890TQ0001",
+    clientName: "Jane Doe",
+    items: [{ description: "Consulting", quantity: 1, unitPrice: 100, amount: 100 }],
+    subtotal: 100,
+    tps: 5,
+    tvq: 9.98,
+    total: 114.98,
+  });
+  assert.ok(bytes instanceof Uint8Array);
+  assert.equal(Buffer.from(bytes.slice(0, 5)).toString("ascii"), "%PDF-");
+});
