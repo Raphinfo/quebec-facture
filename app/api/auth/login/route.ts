@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     const response = NextResponse.json({ message: "Connexion réussie.", lang });
     await createSession(users[0].id, response);
     response.cookies.set(LANG_COOKIE, lang, {
-      httpOnly: false,
+      httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",

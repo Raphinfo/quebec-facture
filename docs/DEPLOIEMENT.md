@@ -14,6 +14,7 @@ Injecter les valeurs via le gestionnaire de secrets de l’hébergeur. Ne pas le
 | --- | --- |
 | `DATABASE_URL` | Connexion PostgreSQL Neon avec TLS ; rôle applicatif au moindre privilège |
 | `APP_URL` | Origine HTTPS publique exacte, sans chemin ; obligatoire en production pour les contrôles d’origine, Stripe et les liens de courriel |
+| `DEMO_MODE` | `"true"` par défaut (noindex, bannière portfolio et blocage des clés Stripe `sk_live_`). Définir à `"false"` uniquement pour l’ouverture commerciale |
 | `STRIPE_SECRET_KEY` | Clé du compte Stripe approprié ; séparer test et production |
 | `STRIPE_PRICE_ID` | Prix actif en CAD, 1 500 cents, récurrent mensuel ; concordance vérifiée avant Checkout |
 | `STRIPE_WEBHOOK_SECRET` | Secret de signature de l’endpoint `/api/webhook/stripe` |
@@ -22,6 +23,8 @@ Injecter les valeurs via le gestionnaire de secrets de l’hébergeur. Ne pas le
 | `SUPPORT_EMAIL` | Boîte réellement surveillée pour le support |
 | `PRIVACY_EMAIL` | Contact pour les demandes de confidentialité (sinon support) |
 | `PRIVACY_OFFICER_TITLE` | Titre du responsable désigné de la protection des renseignements personnels |
+| `OPERATOR_NAME` | Nom légal ou raison sociale enregistrée au REQ affichée sur `/conditions` et `/politique-de-confidentialite` |
+| `OPERATOR_CITY` | Ville/juridiction de l’exploitant (ex. `Matane (Québec), Canada`) |
 
 Les contrôles d’origine doivent correspondre à l’URL exacte du navigateur, y compris le port en développement. Les scripts qui appellent une API de mutation doivent transmettre une origine autorisée. Le webhook Stripe est exempt de ce contrôle et vérifie sa signature.
 
@@ -52,7 +55,7 @@ Les contrôles d’origine doivent correspondre à l’URL exacte du navigateur,
 ## Exploitation
 
 - Activer les sauvegardes et la restauration à un instant donné selon l’offre Neon ; tester périodiquement la restauration. Un export JSON utilisateur est une copie de données, pas un mécanisme de restauration complète du service.
-- Surveiller les erreurs HTTP 5xx, les échecs d’envoi et les livraisons de webhooks Stripe. Les réponses d’erreur internes comportent une référence de corrélation et n’exposent pas le détail SQL.
+- Surveiller `GET /api/health` (statut `200` et `{ "ok": true }`), les erreurs HTTP 5xx, les échecs d’envoi et les livraisons de webhooks Stripe. Les réponses d’erreur internes comportent une référence de corrélation et n’exposent pas le détail SQL.
 - Prévoir une vérification régulière de cohérence entre les abonnements Stripe et la base. Un webhook manqué ou une panne fournisseur demande une reprise opérationnelle ; aucune tâche planifiée n’a été activée sur vos services.
 - Appliquer une limitation au niveau de l’hébergeur/WAF pour les requêtes et tentatives d’authentification. Les limites applicatives partagées protègent les courriels/comptes et les opérations coûteuses ; elles ne remplacent pas une protection réseau contre les attaques distribuées.
 - Nettoyer régulièrement les sessions/tokens/compteurs expirés en conservant les documents métier. Voir `scripts/maintenance.sql` (à planifier après revue sur votre infrastructure).

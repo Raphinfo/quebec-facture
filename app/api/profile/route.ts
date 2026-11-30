@@ -56,7 +56,7 @@ export async function PUT(request: Request) {
     });
     if (locale) {
       response.cookies.set(LANG_COOKIE, locale, {
-        httpOnly: false,
+        httpOnly: true,
         secure: process.env.NODE_ENV === "production",
         sameSite: "lax",
         path: "/",

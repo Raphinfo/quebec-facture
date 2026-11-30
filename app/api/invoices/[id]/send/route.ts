@@ -44,7 +44,7 @@ export async function POST(_: Request, { params }: Ctx) {
     }
 
     const [inv] = await sql`
-      SELECT i.id, i.number AS "invoiceNumber", i.status, i."dueDate", i."createdAt",
+      SELECT i.id, i.number AS "invoiceNumber", i.status, i."dueDate", i.notes, i."createdAt",
         COALESCE(i."amountSubtotal", i."sousTotal") AS "amountSubtotal",
         COALESCE(i."tpsAmount", i."totalTPS") AS "tpsAmount",
         COALESCE(i."tvqAmount", i."totalTVQ") AS "tvqAmount",
@@ -103,6 +103,7 @@ export async function POST(_: Request, { params }: Ctx) {
       tps: Number(inv.tpsAmount),
       tvq: Number(inv.tvqAmount),
       total: Number(inv.amountTotal),
+      notes: inv.notes || undefined,
     });
 
     const lines = items
@@ -180,6 +181,8 @@ export async function POST(_: Request, { params }: Ctx) {
                   </div>`
                 : ""
           }
+
+          ${inv.notes ? `<p style="margin:16px 0;font-size:13px;color:#475569"><strong>${pick(lang, "Notes :", "Notes:")}</strong><br>${escapeHtml(inv.notes).replace(/\n/g, "<br>")}</p>` : ""}
 
           ${issuerSignatureHtml({
             companyName: company,

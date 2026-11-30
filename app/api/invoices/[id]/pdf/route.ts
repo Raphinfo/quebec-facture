@@ -19,7 +19,7 @@ export async function GET(_: Request, { params }: Ctx) {
     const sql = getDb();
 
     const [inv] = await sql`
-      SELECT i.id, i.number AS "invoiceNumber", i.status, i."dueDate", i."createdAt",
+      SELECT i.id, i.number AS "invoiceNumber", i.status, i."dueDate", i.notes, i."createdAt",
         COALESCE(i."amountSubtotal", i."sousTotal") AS "amountSubtotal",
         COALESCE(i."tpsAmount", i."totalTPS") AS "tpsAmount",
         COALESCE(i."tvqAmount", i."totalTVQ") AS "tvqAmount",
@@ -65,6 +65,7 @@ export async function GET(_: Request, { params }: Ctx) {
       tps: Number(inv.tpsAmount),
       tvq: Number(inv.tvqAmount),
       total: Number(inv.amountTotal),
+      notes: inv.notes || undefined,
     });
 
     const safeName = String(inv.invoiceNumber).replace(/[^A-Za-z0-9_-]/g, "_");

@@ -5,6 +5,7 @@ import { apiError, readJson } from "@/lib/http";
 import { InputError } from "@/lib/validation";
 import { rateLimit } from "@/lib/rate-limit";
 import { getStripe, appOrigin } from "@/lib/stripe";
+import { isDemoMode } from "@/lib/config";
 export async function POST(request: Request) {
   try {
     const userId = await requireUser(),
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
         "Les abonnements ne sont pas encore configurés.",
         503,
       );
-    if (process.env.STRIPE_SECRET_KEY?.startsWith("sk_live_"))
+    if (isDemoMode() && process.env.STRIPE_SECRET_KEY?.startsWith("sk_live_"))
       throw new InputError(
         "Application en mode portfolio/démonstration : paiements réels désactivés.",
         503,

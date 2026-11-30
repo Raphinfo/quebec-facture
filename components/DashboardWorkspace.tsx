@@ -55,6 +55,7 @@ type Invoice = {
   amountTotal: number;
   status: string;
   dueDate?: string | null;
+  notes?: string | null;
   sentAt?: string | null;
   createdAt: string;
   clientName: string;
@@ -133,7 +134,8 @@ export default function DashboardWorkspace() {
     [query, setQuery] = useState(""),
     [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "PENDING" | "PAID" | "CANCELED">("ALL");
   const [lines, setLines] = useState<Line[]>([blankLine()]),
-    [clientId, setClientId] = useState("");
+    [clientId, setClientId] = useState(""),
+    [invoiceNotes, setInvoiceNotes] = useState("");
   const [savedLogo, setSavedLogo] = useState("");
   const [logoReading, setLogoReading] = useState(false);
   const [clientDrawerOpen, setClientDrawerOpen] = useState(false);
@@ -237,7 +239,11 @@ export default function DashboardWorkspace() {
   async function issue(e: React.FormEvent) {
     e.preventDefault();
     await action(async () => {
-      const body = JSON.stringify({ clientId, items: lines });
+      const body = JSON.stringify({
+        clientId,
+        items: lines,
+        ...(invoiceNotes.trim() ? { notes: invoiceNotes.trim() } : {}),
+      });
       if (requestRef.current?.body !== body)
         requestRef.current = { body, key: crypto.randomUUID() };
       const result = await api<{ invoiceNumber: string }>("/api/invoices", {
@@ -251,6 +257,7 @@ export default function DashboardWorkspace() {
       requestRef.current = null;
       setLines([blankLine()]);
       setClientId("");
+      setInvoiceNotes("");
       await load();
       setMessage(
         pick(
@@ -334,6 +341,7 @@ export default function DashboardWorkspace() {
         clients.find((c) => c.id === Number(invoice.clientId))) ||
       clients.find((c) => c.name === invoice.clientName);
     setClientId(matchedClient ? String(matchedClient.id) : "");
+    setInvoiceNotes(invoice.notes || "");
     setLines(
       invoice.items?.length
         ? invoice.items.map((item) => ({
@@ -393,6 +401,7 @@ export default function DashboardWorkspace() {
           tvqNumber: invoice.userTvqNumber,
           companyLogo: invoice.userCompanyLogo,
           interacEmail: invoice.userInteracEmail || undefined,
+          notes: invoice.notes || undefined,
         },
         "Facture",
         lang,
@@ -832,6 +841,23 @@ export default function DashboardWorkspace() {
                       >
                         {pick(lang, "+ Ajouter une ligne", "+ Add a line")}
                       </button>
+                    </fieldset>
+                    <fieldset className="form-section">
+                      <legend>{pick(lang, "Notes (facultatif)", "Notes (optional)")}</legend>
+                      <label>
+                        {pick(lang, "Conditions ou message sur la facture", "Terms or note on invoice")}
+                        <textarea
+                          rows={2}
+                          maxLength={5000}
+                          placeholder={pick(
+                            lang,
+                            "Ex. Merci de votre confiance. Paiement par virement Interac.",
+                            "e.g. Thank you for your business. Interac e-Transfer accepted.",
+                          )}
+                          value={invoiceNotes}
+                          onChange={(e) => setInvoiceNotes(e.target.value)}
+                        />
+                      </label>
                     </fieldset>
                     <fieldset className="form-section document-summary">
                       <legend>{pick(lang, "Récapitulatif", "Summary")}</legend>

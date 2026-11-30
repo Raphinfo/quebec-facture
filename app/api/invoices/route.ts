@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { apiError, readJson } from "@/lib/http";
 import { InputError, text, clientIdValue } from "@/lib/validation";
+import { normalizeLang, pick } from "@/lib/i18n";
 import { calculateDocument } from "@/lib/money";
 
 export async function POST(request: Request) {
@@ -12,11 +13,16 @@ export async function POST(request: Request) {
     const clientId = clientIdValue(body.clientId);
     const sql = getDb();
     const [user] =
-      await sql`SELECT "tpsNumber","tvqNumber" FROM "User" WHERE id=${userId}`;
-    const document = calculateDocument(body.items, {
-      tps: Boolean(user.tpsNumber),
-      tvq: Boolean(user.tvqNumber),
-    });
+      await sql`SELECT "tpsNumber","tvqNumber",locale FROM "User" WHERE id=${userId}`;
+    const lang = normalizeLang(user?.locale);
+    const notes = text(body.notes, "Notes", 5000);
+    const document = {
+      ...calculateDocument(body.items, {
+        tps: Boolean(user.tpsNumber),
+        tvq: Boolean(user.tvqNumber),
+      }),
+      ...(notes ? { notes } : {}),
+    };
     const key = text(
       request.headers.get("idempotency-key"),
       "Clé de requête",
@@ -28,7 +34,7 @@ export async function POST(request: Request) {
     const result = rows[0].result;
     if (result.error) throw new InputError(result.error, result.status);
     return NextResponse.json(
-      { ...result, message: "Facture émise." },
+      { ...result, message: pick(lang, "Facture émise.", "Invoice issued.") },
       { status: result.replayed ? 200 : 201 },
     );
   } catch (error) {
@@ -42,7 +48,7 @@ export async function GET() {
     const rows =
       await getDb()`SELECT id,"clientId",number AS "invoiceNumber",COALESCE("amountSubtotal","sousTotal") AS "amountSubtotal",
       COALESCE("tpsAmount","totalTPS") AS "tpsAmount",COALESCE("tvqAmount","totalTVQ") AS "tvqAmount",
-      COALESCE("amountTotal","totalGlobal") AS "amountTotal",status,"dueDate","sentAt",COALESCE(items::jsonb,"itemsJson"::jsonb) AS items,"createdAt","updatedAt",
+      COALESCE("amountTotal","totalGlobal") AS "amountTotal",status,"dueDate",notes,"sentAt",COALESCE(items::jsonb,"itemsJson"::jsonb) AS items,"createdAt","updatedAt",
       COALESCE("clientSnapshot"->>'name',"clientName") AS "clientName",COALESCE("clientSnapshot"->>'company',"clientCompany") AS "clientCompany",
       COALESCE(NULLIF("clientSnapshot"->>'email',''),NULLIF("clientEmail",'')) AS "clientEmail",
       "issuerSnapshot"->>'companyName' AS "userCompanyName","issuerSnapshot"->>'companyAddress' AS "userCompanyAddress",

@@ -1,11 +1,13 @@
 import Link from "next/link";
 import Brand from "@/components/Brand";
 import LanguageToggle from "@/components/LanguageToggle";
+import { isDemoMode } from "@/lib/config";
 import { pick } from "@/lib/i18n";
 import { getServerLang } from "@/lib/i18n-server";
 
 export default async function Home() {
   const lang = await getServerLang();
+  const demo = isDemoMode();
 
   const faqs: [string, string][] =
     lang === "en"
@@ -408,11 +410,17 @@ export default async function Home() {
             {pick(lang, "Essayer Pro (3 jours gratuits)", "Try Pro (3 days free)")}
           </Link>
           <small>
-            {pick(
-              lang,
-              "Démonstration uniquement (environnement Stripe Test). Aucun paiement réel n’est encaissé sur cette version portfolio.",
-              "Demo only (Stripe Test environment). No real charges are processed in this portfolio build.",
-            )}
+            {demo
+              ? pick(
+                  lang,
+                  "Démonstration uniquement (environnement Stripe Test). Aucun paiement réel n’est encaissé sur cette version portfolio.",
+                  "Demo only (Stripe Test environment). No real charges are processed in this portfolio build.",
+                )
+              : pick(
+                  lang,
+                  "Résiliable en tout temps en deux clics depuis votre espace via Stripe.",
+                  "Cancel anytime in two clicks from your workspace via Stripe.",
+                )}
           </small>
         </article>
       </section>
